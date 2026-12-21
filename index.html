@@ -43,7 +43,7 @@
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="game" width="432" height="768" aria-label="上班快跑：点按跳跃、可二段跳，按住滑板滑行；路上吃到自行车、摩托车、汽车就能坐上去并加速；可选晴天、大雾、暴雨、小雨、台风"></canvas></div>
+<div id="stage"><canvas id="game" width="432" height="768" aria-label="上班快跑：踩着滑板出发，点按跳跃、可二段跳，按住压低滑板钻过招牌；路上吃到自行车、摩托车、汽车就能坐上去并加速，撞到障碍只会撞掉座驾、滑板继续滑；可选晴天、大雾、暴雨、小雨、台风；带原创合成背景轻音乐"></canvas></div>
 <script>
 (() => {
 'use strict';
@@ -126,6 +126,7 @@ function tone(freq0, freq1, dur, type, vol, delay = 0) {
 function unlockAudio() {
   if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } }
   if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
+  ensureMusic();
 }
 function sfx(kind) {
   if (store.muted) return;
@@ -141,6 +142,153 @@ function sfx(kind) {
   else if (kind === 'unlock') { tone(740, 1100, 0.12, 'sine', 0.07); tone(1100, 1480, 0.14, 'sine', 0.06, 0.1); }
   else if (kind === 'mount') { tone(520, 780, 0.09, 'triangle', 0.075); tone(780, 1040, 0.09, 'triangle', 0.07, 0.08); tone(1040, 1560, 0.16, 'sine', 0.07, 0.16); }
   else if (kind === 'thunder') { tone(96, 36, 0.55, 'sawtooth', 0.07); tone(64, 30, 0.8, 'sine', 0.085, 0.05); tone(46, 24, 0.95, 'triangle', 0.065, 0.12); }
+  else if (kind === 'bail') { tone(560, 180, 0.22, 'triangle', 0.09); tone(300, 92, 0.3, 'sawtooth', 0.055, 0.04); tone(150, 58, 0.22, 'square', 0.05, 0.16); }
+}
+
+/* ---------- 背景轻音乐：WebAudio 实时合成的原创小调，无任何外部音频素材 ---------- */
+const MUSIC = {
+  bpm: 96, stepDur: 60 / 96 / 2, steps: 64, gain: 0.62, title: '通勤小调（原创合成）',
+  step: 0, nextTime: 0, timer: null, bus: null, delay: null, wet: null, fb: null, noise: null
+};
+// 8 小节循环和声（本作原创编排）
+const MUSIC_CHORDS = [
+  { bass: 48, pad: [60, 64, 67, 71] }, // Cmaj7
+  { bass: 45, pad: [57, 60, 64, 67] }, // Am7
+  { bass: 41, pad: [53, 57, 60, 64] }, // Fmaj7
+  { bass: 43, pad: [55, 59, 62, 65] }, // G7
+  { bass: 48, pad: [60, 64, 67, 71] }, // Cmaj7
+  { bass: 40, pad: [52, 55, 59, 62] }, // Em7
+  { bass: 41, pad: [53, 57, 60, 64] }, // Fmaj7
+  { bass: 43, pad: [55, 59, 62, 64] }  // G6
+];
+// 原创五声音阶旋律：[起始八分音符步, MIDI 音高, 持续步数]
+const MUSIC_MELODY = [
+  [0, 76, 2], [2, 79, 1], [3, 76, 1], [4, 74, 1], [5, 72, 2], [7, 74, 1],
+  [8, 76, 2], [10, 72, 1], [11, 69, 1], [12, 72, 2], [14, 74, 1], [15, 76, 1],
+  [16, 79, 2], [18, 76, 1], [19, 72, 1], [20, 74, 1], [21, 72, 2], [23, 69, 1],
+  [24, 74, 2], [26, 71, 1], [27, 74, 1], [28, 79, 2], [30, 76, 1], [31, 74, 1],
+  [32, 72, 1], [33, 74, 1], [34, 76, 2], [36, 79, 1], [37, 81, 1], [38, 79, 2],
+  [40, 76, 2], [42, 74, 1], [43, 71, 1], [44, 74, 1], [45, 76, 2], [47, 72, 1],
+  [48, 69, 1], [49, 72, 1], [50, 76, 2], [52, 74, 1], [53, 72, 1], [54, 69, 2],
+  [56, 71, 1], [57, 74, 1], [58, 76, 1], [59, 79, 1], [60, 76, 2], [62, 74, 1]
+];
+function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+function musicPad(midi, t, dur, vol) {
+  const f = mtof(midi), g = actx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.5);
+  g.gain.setValueAtTime(vol, t + Math.max(0.55, dur - 0.35));
+  g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.55);
+  g.connect(MUSIC.bus);
+  for (const [type, det, k] of [['triangle', -5, 1], ['sine', 6, 0.8]]) {
+    const o = actx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det;
+    const og = actx.createGain(); og.gain.value = k;
+    o.connect(og); og.connect(g); o.start(t); o.stop(t + dur + 0.7);
+  }
+}
+function musicPluck(midi, t, durSec, vol, send = 0) {
+  const f = mtof(midi), g = actx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * 0.45), t + 0.09);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.24, durSec + 0.2));
+  const o = actx.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
+  const o2 = actx.createOscillator(); o2.type = 'sine'; o2.frequency.value = f * 2;
+  const g2 = actx.createGain(); g2.gain.value = 0.26;
+  o.connect(g); o2.connect(g2); g2.connect(g);
+  g.connect(MUSIC.bus);
+  if (send > 0) { const sg = actx.createGain(); sg.gain.value = send; g.connect(sg); sg.connect(MUSIC.delay); }
+  const end = t + Math.max(0.24, durSec + 0.2) + 0.12;
+  o.start(t); o2.start(t); o.stop(end); o2.stop(end);
+}
+function musicBass(midi, t, durSec, vol) {
+  const f = mtof(midi), g = actx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.03);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * 0.5), t + durSec * 0.62);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + durSec);
+  const o = actx.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
+  const o2 = actx.createOscillator(); o2.type = 'sine'; o2.frequency.value = f;
+  const g2 = actx.createGain(); g2.gain.value = 0.85;
+  o.connect(g); o2.connect(g2); g2.connect(g);
+  g.connect(MUSIC.bus);
+  o.start(t); o2.start(t); o.stop(t + durSec + 0.06); o2.stop(t + durSec + 0.06);
+}
+function musicKick(t, vol) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(116, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.13);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+  o.connect(g); g.connect(MUSIC.bus); o.start(t); o.stop(t + 0.2);
+}
+function musicShaker(t, vol) {
+  if (!MUSIC.noise) return;
+  const src = actx.createBufferSource(); src.buffer = MUSIC.noise;
+  const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 5200;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+  src.connect(hp); hp.connect(g); g.connect(MUSIC.bus);
+  src.start(t); src.stop(t + 0.08);
+}
+function scheduleMusicStep(step, t) {
+  const bar = (step / 8) | 0, pos = step % 8, ch = MUSIC_CHORDS[bar], sd = MUSIC.stepDur;
+  if (pos === 0) {
+    for (const n of ch.pad) musicPad(n, t, sd * 8, 0.017);
+    musicBass(ch.bass, t, sd * 3.1, 0.06);
+  }
+  if (pos === 4) musicBass(ch.bass, t, sd * 2.4, 0.05);
+  if (pos === 7) musicBass(ch.bass + 7, t, sd * 1.3, 0.04);
+  if (pos === 1 || pos === 3 || pos === 5 || pos === 7) {
+    musicPluck(ch.pad[[1, 2, 3, 2][(pos - 1) / 2]] + 12, t, sd * 0.9, 0.01, 0.5);
+  }
+  for (const ev of MUSIC_MELODY) {
+    if (((ev[0] / 8) | 0) === bar && ev[0] % 8 === pos) musicPluck(ev[1], t, sd * ev[2], 0.046, 0.42);
+  }
+  if (pos === 0 || pos === 4) musicKick(t, 0.05);
+  musicShaker(t, (pos === 2 || pos === 6) ? 0.018 : (pos % 2 ? 0.007 : 0.012));
+}
+function applyMusicVolume() {
+  if (!actx || !MUSIC.bus) return;
+  const t = actx.currentTime;
+  MUSIC.bus.gain.cancelScheduledValues(t);
+  MUSIC.bus.gain.setTargetAtTime(store.muted ? 0 : MUSIC.gain, t, 0.05);
+}
+function musicTick() {
+  if (!actx || !MUSIC.bus) return;
+  const now = actx.currentTime;
+  if (store.muted) { MUSIC.nextTime = now + 0.06; return; }
+  if (MUSIC.nextTime < now - 0.3) MUSIC.nextTime = now + 0.06;
+  let guard = 0;
+  while (MUSIC.nextTime < now + 0.28 && guard++ < 8) {
+    scheduleMusicStep(MUSIC.step, MUSIC.nextTime);
+    MUSIC.step = (MUSIC.step + 1) % MUSIC.steps;
+    MUSIC.nextTime += MUSIC.stepDur;
+  }
+}
+function ensureMusic() {
+  if (!actx) return;
+  if (!MUSIC.bus) {
+    try {
+      MUSIC.bus = actx.createGain();
+      MUSIC.bus.gain.value = 0;
+      const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200; lp.Q.value = 0.4;
+      MUSIC.bus.connect(lp); lp.connect(actx.destination);
+      MUSIC.delay = actx.createDelay(1.2); MUSIC.delay.delayTime.value = MUSIC.stepDur * 1.5;
+      MUSIC.fb = actx.createGain(); MUSIC.fb.gain.value = 0.26;
+      MUSIC.wet = actx.createGain(); MUSIC.wet.gain.value = 0.3;
+      MUSIC.delay.connect(MUSIC.fb); MUSIC.fb.connect(MUSIC.delay);
+      MUSIC.delay.connect(MUSIC.wet); MUSIC.wet.connect(MUSIC.bus);
+      const len = Math.max(1, (actx.sampleRate * 0.08) | 0);
+      MUSIC.noise = actx.createBuffer(1, len, actx.sampleRate);
+      const data = MUSIC.noise.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    } catch (e) { MUSIC.bus = null; return; }
+  }
+  if (!MUSIC.timer) {
+    MUSIC.nextTime = actx.currentTime + 0.08;
+    MUSIC.timer = setInterval(musicTick, 110);
+  }
+  applyMusicVolume();
 }
 
 /* ============================================================
@@ -462,10 +610,10 @@ ensureMissions();
 ============================================================ */
 const GRAV = 1900, JUMP_V = -720, JUMP2_V = -650;
 const PX = 112;
-/* 座驾档位：0 步行 / 1 自行车 / 2 摩托车 / 3 汽车
+/* 座驾档位：0 滑板 / 1 自行车 / 2 摩托车 / 3 汽车
    speed 档位起步速度，gain 随里程追加的上限，rate 每米提速，zoom 镜头拉远比例 */
 const TIERS = [
-  { name: '步行', speed: 228, gain: 72, rate: 0.22, zoom: 1,    label: '' },
+  { name: '滑板', speed: 228, gain: 72, rate: 0.22, zoom: 1,    label: '' },
   { name: '自行车', speed: 300, gain: 72, rate: 0.16, zoom: 0.91, label: '骑上自行车！' },
   { name: '摩托车', speed: 372, gain: 78, rate: 0.14, zoom: 0.83, label: '骑上摩托车！' },
   { name: '汽车', speed: 448, gain: 88, rate: 0.13, zoom: 0.75, label: '开上汽车！' }
@@ -478,6 +626,8 @@ let nextSpawnX = 610;
 let bird = { y: GROUND, vy: 0, jumps: 0, rot: 0, dead: false }; // 人物物理状态（沿用 bird 命名）
 let ride = 0, crashedRide = 0, maxRide = 0;
 let zoom = 1, zoomTarget = 1;
+let runTime = 0, diffStage = 0;              // 本局用时与难度阶段
+let hitInv = 0, wrecks = [], bails = 0, lastBail = 0; // 撞掉座驾后的短暂无敌 / 被撞飞的座驾
 let nextVehicleX = 900, vPlan = [1, 2, 3];
 let runSpeed = TIERS[0].speed, sliding = false, slideHeld = false, keySlide = false;
 const slideIds = new Set();
@@ -493,7 +643,12 @@ let weatherId = store.weather;
 let weather = WEATHER_MAP[weatherId];
 const stormFx = { flash: 0, bolt: 0, seed: 1, nextBolt: 2.4 };
 
-function curSpeed() { const t = TIERS[ride]; return t.speed + Math.min(t.gain, meters * t.rate); }
+/* 难度随时间递增：速度附加加成、障碍间距缩短、组合逐级升级 */
+function timeBoost() { return Math.min(0.30, runTime * 0.0062); }
+function curSpeed() { const t = TIERS[ride]; const base = t.speed + Math.min(t.gain, meters * t.rate); return base * (1 + timeBoost()); }
+function diffLevel() { return Math.max(meters, runTime * 24); }
+function diffStageOf(lvl) { return lvl < 70 ? 0 : lvl < 190 ? 1 : lvl < 360 ? 2 : lvl < 620 ? 3 : 4; }
+function gapFactor() { return 1.04 - Math.min(0.36, Math.min(0.2, meters / 2600) + Math.min(0.18, runTime * 0.0045)); }
 /* 镜头拉远后，可见世界比 432 宽：给出当前可见的绘制坐标范围 */
 function viewWorldLeft() { return -PX * (1 - zoom) / zoom; }
 function viewWorldRight() { return (W - PX * (1 - zoom)) / zoom; }
@@ -543,12 +698,13 @@ function addArc(cx, spread, baseY, peak, n) {
 }
 function spawnPattern(x) {
   const sp = curSpeed();
-  const m = meters;
+  const lvl = diffLevel();
   let pool;
-  if (m < 70) pool = ['bar', 'sign', 'bar', 'sign'];
-  else if (m < 190) pool = ['bar', 'sign', 'barSign', 'signBar', 'bar'];
-  else if (m < 360) pool = ['bar', 'sign', 'barSign', 'signBar', 'doubleBar', 'doubleBar'];
-  else pool = ['barSign', 'signBar', 'doubleBar', 'barSign', 'signBar', 'doubleBar', 'bar'];
+  if (lvl < 70) pool = ['bar', 'sign', 'bar', 'sign'];
+  else if (lvl < 190) pool = ['bar', 'sign', 'barSign', 'signBar', 'bar'];
+  else if (lvl < 360) pool = ['bar', 'sign', 'barSign', 'signBar', 'doubleBar', 'doubleBar'];
+  else if (lvl < 620) pool = ['barSign', 'signBar', 'doubleBar', 'barSign', 'signBar', 'doubleBar', 'barBarSign', 'signDoubleBar'];
+  else pool = ['barSign', 'signBar', 'doubleBar', 'barBarSign', 'signDoubleBar', 'barBarSign', 'signDoubleBar', 'doubleBar'];
   const kind = pool[(Math.random() * pool.length) | 0];
   let endX = x;
   if (kind === 'bar') {
@@ -571,6 +727,19 @@ function spawnPattern(x) {
     addOb('bar', bx); endX = bx + 48;
     addTok(x + 22, GROUND - 20); addTok(x + 38, GROUND - 20); addTok(x + 54, GROUND - 20);
     addArc(bx + 24, 34, GROUND - 94, 62, 4);
+  } else if (kind === 'barBarSign') {
+    // 高难度组合：连续两根路障（二段跳）后接招牌（落地立刻压低滑过）
+    addOb('bar', x); addOb('bar', x + 106);
+    addArc(x + 77, 82, GROUND - 96, 68, 6);
+    const gx = x + 154 + Math.max(430, sp * 1.35);
+    addOb('sign', gx); endX = gx + 76;
+  } else if (kind === 'signDoubleBar') {
+    // 高难度组合：滑过招牌后紧接连续两根路障
+    addOb('sign', x);
+    addTok(x + 22, GROUND - 20); addTok(x + 38, GROUND - 20); addTok(x + 54, GROUND - 20);
+    const bx = x + 76 + Math.max(360, sp * 1.12);
+    addOb('bar', bx); addOb('bar', bx + 106); endX = bx + 154;
+    addArc(bx + 77, 82, GROUND - 96, 68, 6);
   }
   return endX;
 }
@@ -594,7 +763,7 @@ function fillWorld() {
     }
     const endX = spawnPattern(nextSpawnX);
     const sp = curSpeed();
-    const rest = Math.max(195, sp * (1.04 - Math.min(0.2, meters / 2600))) + rand(0, 64);
+    const rest = Math.max(165, sp * gapFactor()) + rand(0, 60);
     nextSpawnX = endX + rest;
   }
 }
@@ -605,6 +774,7 @@ function resetRun() {
   obstacles = []; tokens = []; vehicles = []; particles = []; floaters = [];
   nextSpawnX = 610; nextVehicleX = 900; vPlan = [1, 2, 3];
   ride = 0; crashedRide = 0; maxRide = 0; zoom = 1; zoomTarget = 1; runSpeed = TIERS[0].speed;
+  runTime = 0; diffStage = 0; hitInv = 0; wrecks = []; bails = 0; lastBail = 0;
   bird.y = GROUND; bird.vy = 0; bird.jumps = 0; bird.rot = 0; bird.dead = false;
   jumpsUsed = 0; dblCount = 0; runTokens = 0; runBonus = 0; missionDoneCount = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
@@ -626,7 +796,7 @@ function startRun() {
 function goMenu() {
   state = 'menu'; obstacles = []; tokens = []; vehicles = []; particles = []; floaters = [];
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
-  ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1;
+  ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; hitInv = 0; wrecks = [];
   hideToast();
   best = bestOf(cityId);
 }
@@ -647,10 +817,23 @@ function doJump() {
     }
   }
 }
+/* 骑着交通工具撞到障碍：座驾被撞飞，人落回滑板继续滑（短暂无敌） */
+function bailRide() {
+  if (ride <= 0) return;
+  const lost = ride;
+  wrecks.push({ tier: lost, x: scrollX + PX + 8, y: bird.y - 26, vx: -120, vy: -340, rot: 0, vr: -(4.2 + lost * 0.7), t: 0 });
+  ride = 0; zoomTarget = TIERS[0].zoom;
+  hitInv = 1.35; bails++; lastBail = lost;
+  sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
+  shake = 13; sfx('bail');
+  burst(PX + 10, bird.y - 26, 16, [city.accent, '#ffffff', '#ffd23f'], 210, 4);
+  popText('座驾被撞飞！', PX + 104, bird.y - 136, '#ffb14e', 23);
+  popText('滑板还在 · 继续滑', PX + 104, bird.y - 106, '#fffdf2', 13.5);
+}
 function die(reason) {
   if (state !== 'playing') return;
   state = 'over'; overAt = performance.now(); overReason = reason || 'crash'; bird.dead = true;
-  crashedRide = ride; ride = 0;
+  crashedRide = ride; ride = 0; hitInv = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   shake = 16; sfx('crash');
   burst(PX, bird.y - 28, 20, ['#ffd23f', '#ffffff', '#ff8a5c'], 220, 4.5);
@@ -671,7 +854,7 @@ function overlap(ax, ay, aw, ah, bx, by, bw, bh) {
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
 function hitbox() {
-  // 步行/单车/摩托/汽车 的碰撞盒：汽车更宽，但车顶较矮（能从招牌下直接通过）
+  // 滑板/单车/摩托/汽车 的碰撞盒：汽车更宽，但车顶较矮（能从招牌下直接通过）
   const w = sliding ? 32 : [24, 28, 32, 42][ride];
   const top = sliding ? 26 : (ride === 3 ? 38 : 46);
   const px = scrollX + PX;
@@ -696,6 +879,7 @@ function checkHit() {
 function update(dt) {
   time += dt;
   updateWeatherFx(dt);
+  if (hitInv > 0) hitInv = Math.max(0, hitInv - dt);
   if (zoom !== zoomTarget) {
     zoom += (zoomTarget - zoom) * Math.min(1, dt * 5.2);
     if (Math.abs(zoomTarget - zoom) < 0.0006) zoom = zoomTarget;
@@ -704,6 +888,7 @@ function update(dt) {
   if (jumpFlash > 0) jumpFlash -= dt;
   if (landFlash > 0) landFlash -= dt;
   if (state === 'playing') {
+    runTime += dt;
     hintTimer -= dt;
     runSpeed = curSpeed();
     const dx = runSpeed * dt;
@@ -716,6 +901,16 @@ function update(dt) {
       if (meters > 0 && meters % 100 === 0 && meters !== lastMilestone) {
         lastMilestone = meters;
         popText(meters + ' 米！', PX + 70, GROUND - 190, '#ffe16a', 24);
+        sfx('milestone');
+      }
+    }
+    // 难度随时间逐级提升
+    const st = diffStageOf(diffLevel());
+    if (st > diffStage) {
+      diffStage = st;
+      if (meters > 20) {
+        popText('难度提升！', PX + 110, GROUND - 198, '#ffb14e', 24);
+        popText('街道更拥挤了 · 稳住', PX + 110, GROUND - 168, '#fffdf2', 12.5);
         sfx('milestone');
       }
     }
@@ -787,8 +982,10 @@ function update(dt) {
         if (ob.type === 'sign' && sliding) addMission('slide', 1);
       }
     }
-    // 碰撞
-    if (checkHit()) { die('crash'); }
+    // 碰撞：骑着交通工具只会被撞掉座驾、落回滑板；踩着滑板撞到才结束
+    if (hitInv <= 0 && checkHit()) {
+      if (ride > 0) bailRide(); else die('crash');
+    }
   } else if (state === 'over') {
     // 摔倒动画
     bird.vy += GRAV * 0.8 * dt;
@@ -809,6 +1006,14 @@ function update(dt) {
   for (let i = floaters.length - 1; i >= 0; i--) {
     const f = floaters[i]; f.life -= dt; f.y -= 34 * dt;
     if (f.life <= 0) floaters.splice(i, 1);
+  }
+  // 被撞飞的座驾翻滚
+  for (let i = wrecks.length - 1; i >= 0; i--) {
+    const w = wrecks[i]; w.t += dt;
+    w.vy += 1500 * dt; w.x += w.vx * dt; w.y += w.vy * dt; w.rot += w.vr * dt;
+    const floor = GROUND - (w.tier === 3 ? 10 : 7);
+    if (w.y > floor) { w.y = floor; w.vy *= -0.32; w.vx *= 0.72; w.vr *= 0.62; if (Math.abs(w.vy) < 46) w.vy = 0; }
+    if (w.t > 1.7) wrecks.splice(i, 1);
   }
 }
 
@@ -1440,172 +1645,94 @@ function drawArmIK(shX, shY, handX, handY, sleeve, cuff, skin, far = false) {
   ctx.beginPath(); ctx.arc(handX, handY, 2.9, 0, TAU); ctx.fill(); ctx.stroke();
 }
 
-/* ---------- 步行滑板姿态：踩板深蹲 ---------- */
-function drawSkater(feetX, feetY, phase, charId, outfit, spin) {
+/* ---------- 滑板姿态：巡航 / 空中 / 压低滑行 / 摔倒 ---------- */
+function drawSkateHero(feetX, feetY, pose, phase, charId, outfit, spin) {
   const girl = charId === 'girl';
   const shirt = outfit.body, trim = outfit.wing;
   const farSkin = '#e9ab83', farShirt = shade(shirt, -20);
+  const duck = pose === 'slide', air = pose === 'air', dead = pose === 'dead';
+  // 地面影子（空中不画）
+  if (!air) {
+    ctx.save(); ctx.fillStyle = 'rgba(10,30,30,.2)';
+    ctx.beginPath(); ctx.ellipse(feetX + 1, GROUND + 2, duck ? 27 : 28, 5, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
   ctx.save(); ctx.translate(feetX, feetY);
-  // 地面影子
-  ctx.fillStyle = 'rgba(10,30,30,.2)';
-  ctx.beginPath(); ctx.ellipse(0, 1.5, 27, 5, 0, 0, TAU); ctx.fill();
-  // 滑板（板身随节奏微微起伏）
-  const tilt = -0.055 + Math.sin(phase * 0.7) * 0.02;
+  if (dead) { ctx.translate(0, -24); ctx.rotate(bird.rot); ctx.translate(0, 24); }
+
+  // 板身姿态：巡航轻微起伏，空中板头翘起，摔倒随人翻滚
+  const tilt = air
+    ? -0.26 + clamp(bird.vy / 2600, -0.14, 0.2)
+    : (duck ? -0.055 + Math.sin(phase * 0.7) * 0.02 : -0.032 + Math.sin(phase * 0.85) * 0.022);
   ctx.save(); ctx.translate(0, -1); ctx.rotate(tilt); ctx.translate(0, 1);
   drawSkateboard(0, 0, 0, outfit, spin, 1);
   ctx.restore();
-  // 深蹲关键点
-  const bounce = Math.sin(phase * 1.4) * 0.6;
-  const hipX = -6.5, hipY = -21.0 + bounce;
-  const shX = 1.2, shY = -29.0 + bounce;
-  const headX = 8.6, headY = -32.6 + bounce;
-  const footFront = { x: 4.2, y: -11.1 }, footBack = { x: -11.0, y: -11.1 };
+
+  let hipX, hipY, shX, shY, headX, headY, headR, headSway, footF, footB, angF, angB, handBack, handFront;
+  if (duck) {
+    // 按住「滑」：深蹲压低，从招牌下钻过
+    const bounce = Math.sin(phase * 1.4) * 0.6;
+    hipX = -6.5; hipY = -21.0 + bounce;
+    shX = 1.2; shY = -29.0 + bounce;
+    headX = 8.6; headY = -32.6 + bounce; headR = 9.6;
+    headSway = 0.25 + Math.sin(phase * 0.9) * 0.35;
+    footF = { x: 4.2, y: -11.1 }; footB = { x: -11.0, y: -11.1 };
+    angF = -0.04; angB = -0.08;
+    handBack = { x: -16.5, y: -23.5 + bounce };
+    handFront = { x: 16.2, y: -20.2 + bounce };
+  } else if (air) {
+    // 腾空：屈膝收身，双手张开保持平衡
+    const w = Math.sin(phase * 0.9) * 1.2;
+    hipX = -4.8; hipY = -26.2;
+    shX = 1.6; shY = -37.4;
+    headX = 8.2; headY = -43.2; headR = 9.8;
+    headSway = 0.2 + Math.sin(phase * 0.8) * 0.3;
+    footF = { x: 5.2, y: -11.6 }; footB = { x: -10.8, y: -11.6 };
+    angF = 0.06; angB = -0.1;
+    handBack = { x: -15.4, y: -39.6 + w };
+    handFront = { x: 19.2, y: -28.5 - w };
+  } else {
+    // 站立滑行（默认状态）或摔倒翻滚
+    const bounce = dead ? 0 : Math.sin(phase * 1.5) * 1.0;
+    hipX = -3.6; hipY = -29.6 + bounce * 0.45;
+    shX = 2.0; shY = -43.6 + bounce * 0.75;
+    headX = 7.7; headY = -48.6 + bounce * 0.9; headR = 10.0;
+    headSway = 0.34 + Math.sin(phase * 0.9) * 0.3;
+    footF = { x: 6.2, y: -11.3 }; footB = { x: -10.4, y: -11.3 };
+    angF = 0.02; angB = -0.06;
+    const swing = dead ? 0 : Math.sin(phase * 0.85) * 1.8;
+    handBack = { x: -15.2, y: -35.2 + bounce * 0.4 + swing };
+    handFront = { x: 20.0, y: -29.5 - bounce * 0.4 - swing * 0.8 };
+  }
+
   // 远侧手臂向后伸保持平衡
-  drawArmIK(shX - 0.6, shY + 1.0, -16.5, -23.5 + bounce, farShirt, shade(trim, -16), farSkin, true);
-  // 后腿（膝盖收在身后）
-  drawLegIK(hipX + 0.8, hipY, footBack.x, footBack.y, farSkin, '#ece4d2', shade(trim, -16), true, 1, -0.08, 14.2, 13.6);
-  // 前腿（膝盖向前顶）
-  drawLegIK(hipX - 0.8, hipY, footFront.x, footFront.y, SKIN_TONE, '#fffdf4', trim, false, -1, -0.04, 14.2, 13.6);
-  // 女生短裙
+  drawArmIK(shX - 0.6, shY + 1.0, handBack.x, handBack.y, farShirt, shade(trim, -16), farSkin, true);
+  // 远侧腿（后脚）
+  drawLegIK(hipX + 0.8, hipY, footB.x, footB.y, farSkin, '#ece4d2', shade(trim, -16), true, 1, angB, 14.2, 13.6);
+  // 连帽衫躯干
+  riderTorso(hipX, hipY, shX, shY, outfit);
+  // 女生短裙（画在躯干之上，轮廓更清楚）
   if (girl) {
-    ctx.save(); ctx.translate(hipX, hipY); ctx.rotate(0.42);
+    ctx.save(); ctx.translate(hipX, hipY); ctx.rotate(duck ? 0.42 : 0.3);
     ctx.fillStyle = trim; ctx.strokeStyle = OL; ctx.lineWidth = 2.2; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(-7.8, -3.2); ctx.lineTo(7.8, -3.2);
     ctx.quadraticCurveTo(10.4, 2.2, 10.8, 6.4); ctx.quadraticCurveTo(0, 8.2, -10.8, 6.2); ctx.quadraticCurveTo(-9.8, 1.6, -7.8, -3.2); ctx.closePath();
     ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(21,60,71,.28)'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(-2.6, -1.2); ctx.lineTo(-3.8, 6.8); ctx.moveTo(2.8, -1.2); ctx.lineTo(4.0, 6.8); ctx.stroke();
     ctx.restore();
   }
-  // 连帽衫躯干
-  riderTorso(hipX, hipY, shX, shY, outfit);
+  // 近侧手臂（先画，避免袖子压住脸）
+  drawArmIK(shX + 0.8, shY + 1.0, handFront.x, handFront.y, shirt, trim, SKIN_TONE, false);
+  // 近侧腿（前脚）
+  drawLegIK(hipX - 0.8, hipY, footF.x, footF.y, SKIN_TONE, '#fffdf4', trim, false, -1, angF, 14.2, 13.6);
   // 头（压低身子向前看）
-  drawHead(headX, headY, 9.6, charId, outfit, 0.25 + Math.sin(phase * 0.9) * 0.35);
-  // 近侧手臂向前伸
-  drawArmIK(shX + 0.8, shY + 1.0, 16.2, -20.2 + bounce, shirt, trim, SKIN_TONE, false);
+  drawHead(headX, headY, headR, charId, outfit, headSway);
   ctx.restore();
 }
-
-/* ---------- 步行角色 ---------- */
+/* 兼容旧调用：ride 0 时默认就是踩滑板，不再步行 */
 function drawWalker(feetX, feetY, mode, phase, charId, outfit, spin = 0) {
-  const girl = charId === 'girl';
-  const shirt = outfit.body, trim = outfit.wing, pale = outfit.belly;
-  const farSkin = '#edb089', farShirt = shade(shirt, -20);
-  // 地面影子
-  ctx.save();
-  if (mode !== 'slide') {
-    const airH = Math.max(0, GROUND - feetY), k = clamp(1 - airH / 460, 0.4, 1);
-    ctx.fillStyle = `rgba(10,30,30,${0.2 * k})`;
-    ctx.beginPath(); ctx.ellipse(feetX + 2, GROUND + 2, 20 * k, 5 * k, 0, 0, TAU); ctx.fill();
-  }
-  ctx.restore();
-  if (mode === 'slide') { drawSkater(feetX, feetY, phase, charId, outfit, spin); return; }
-
-  const airborne = mode === 'air', dead = mode === 'dead';
-  const bob = (airborne || dead) ? 0 : Math.abs(Math.cos(phase)) * 1.6;
-  const hipX = 0, hipY = -27 - bob;
-  const lean = airborne ? clamp(bird.vy / 1900, -0.24, 0.24) : 0.14;
-  ctx.save(); ctx.translate(feetX, feetY);
-  if (dead) { ctx.translate(0, -28); ctx.rotate(bird.rot); ctx.translate(0, 28); }
-  const sinL = Math.sin(lean), cosL = Math.cos(lean);
-  const shX = hipX + sinL * 18.2, shY = hipY - cosL * 18.2;
-  const headX = shX + 2.4 + (airborne ? clamp(-bird.vy / 2400, -0.8, 0.6) : 0);
-  const headY = shY - 10.4 + (airborne ? 0.4 : Math.sin(phase * 2) * 0.5);
-
-  // 脚部目标
-  let footA, footB, angA, angB, dirA = -1, dirB = -1;
-  if (airborne || dead) {
-    const up = clamp(-bird.vy / 700, -0.5, 1);
-    footA = { x: 8.5 + up * 2, y: -14 - up * 4 };
-    footB = { x: -11, y: -8 + (dead ? 2 : 0) };
-    angA = 0.35; angB = 0.55; dirB = 1;
-  } else {
-    const mkFoot = (p) => {
-      const sx = Math.sin(p), cx = Math.cos(p);
-      return { x: 1.5 + sx * 11.5, y: -4 - Math.max(0, cx) * 9, ang: clamp(-sx * 0.34 + (cx > 0 ? 0.16 : 0), -0.34, 0.5) };
-    };
-    const fa = mkFoot(phase), fb = mkFoot(phase + Math.PI);
-    footA = fa; footB = fb; angA = fa.ang; angB = fb.ang;
-  }
-  // 手臂目标
-  let handA, handB;
-  if (airborne || dead) {
-    const up = clamp(-bird.vy / 700, -0.5, 1);
-    handA = { x: shX + 12.5 + up * 1.5, y: shY + 5.5 - up * 2 + (dead ? 4 : 0) };
-    handB = { x: shX - 10, y: shY + 5 + (dead ? 8 : 4) };
-  } else {
-    const arm = (p) => ({ x: shX + 2.2 - Math.sin(p) * 9.4, y: shY + 14.0 - Math.max(0, -Math.sin(p)) * 2.8 });
-    handA = arm(phase); handB = arm(phase + Math.PI);
-  }
-
-  // 远侧手臂
-  drawArmIK(shX - 0.6, shY + 1.4, handB.x, handB.y, farShirt, shade(trim, -18), farSkin, true);
-  // 远侧腿
-  drawLegIK(hipX + 1.2, hipY + 0.5, footB.x, footB.y, farSkin, '#ece4d2', shade(trim, -16), true, dirB, angB);
-  // 背上的滑板（朝左后方斜挎）
-  ctx.save();
-  ctx.translate(-19.6, -43.6); ctx.rotate(1.27); ctx.scale(0.94, 0.94);
-  drawSkateboard(0, 0, 0, outfit, 0.6, 1);
-  ctx.restore();
-  // 近侧腿
-  drawLegIK(hipX - 1.0, hipY + 0.5, footA.x, footA.y, SKIN_TONE, '#fffdf4', trim, false, dirA, angA);
-
-  // 短裤 / 短裙 + 连帽衫
-  ctx.save(); ctx.translate(hipX, hipY); ctx.rotate(lean);
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  // 帽子堆在颈后
-  ctx.fillStyle = trim; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
-  ctx.beginPath(); ctx.ellipse(-6.2, -17.8, 5.2, 3.8, -0.35, 0, TAU); ctx.fill(); ctx.stroke();
-  if (girl) {
-    // 百褶短裙
-    ctx.fillStyle = trim; ctx.strokeStyle = OL; ctx.lineWidth = 2.3;
-    ctx.beginPath();
-    ctx.moveTo(-8.2, -3.6); ctx.lineTo(8.2, -3.6);
-    ctx.quadraticCurveTo(11.2, 1.8, 11.8, 6.2 + Math.sin(phase) * 0.5);
-    ctx.quadraticCurveTo(4, 8.4, -2 + Math.sin(phase + 1) * 0.8, 8.0);
-    ctx.quadraticCurveTo(-8, 7.8, -11.8 + Math.sin(phase) * 0.5, 6.0);
-    ctx.quadraticCurveTo(-10.4, 1.2, -8.2, -3.6);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(21,60,71,.28)'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(-3.2, -1.5); ctx.lineTo(-4.4, 6.8); ctx.moveTo(2.6, -1.5); ctx.lineTo(3.8, 6.8); ctx.stroke();
-  } else {
-    // 运动短裤
-    ctx.fillStyle = trim; ctx.strokeStyle = OL; ctx.lineWidth = 2.3;
-    roundRectPath(-9.2, -4.2, 18.4, 11.4, 4.2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = pale; roundRectPath(-8.8, 1.6, 17.6, 2.2, 1.1); ctx.fill();
-  }
-  // 上衣
-  ctx.fillStyle = shirt; ctx.strokeStyle = OL; ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(-8.8, -2.2);
-  ctx.bezierCurveTo(-10.4, -8.6, -9.8, -15.2, -6.2, -18.4);
-  ctx.quadraticCurveTo(0, -21.6, 6.2, -18.4);
-  ctx.bezierCurveTo(9.8, -15.2, 10.4, -8.6, 8.8, -2.2);
-  ctx.quadraticCurveTo(0, 0.4, -8.8, -2.2);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-  // 口袋 / 抽绳
-  if (girl) {
-    ctx.fillStyle = pale; ctx.strokeStyle = 'rgba(21,60,71,.42)'; ctx.lineWidth = 1.1;
-    roundRectPath(-5.6, -7.8, 11.2, 4.6, 2.2); ctx.fill(); ctx.stroke();
-  } else {
-    ctx.fillStyle = pale;
-    roundRectPath(-4.6, -6.8, 9.2, 3.4, 1.7); ctx.fill();
-  }
-  ctx.strokeStyle = pale; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(-1.2, -17.8); ctx.lineTo(-1.5, -13.4); ctx.moveTo(2.6, -18.0); ctx.lineTo(2.9, -13.6); ctx.stroke();
-  // 斜挎滑板带
-  ctx.strokeStyle = '#22323c'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(5.8, -17.0); ctx.lineTo(-5.8, -3.2); ctx.stroke();
-  ctx.fillStyle = pale;
-  roundRectPath(-1.2, -11.2, 3.4, 2.6, 1.0); ctx.fill();
-  // 领口
-  ctx.fillStyle = pale; ctx.strokeStyle = OL; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.ellipse(0.4, -19.3, 4.0, 2.1, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.restore();
-
-  // 头
-  drawHead(headX, headY, 10.8, charId, outfit, Math.sin(phase) * 0.8 + 0.4);
-  // 近侧手臂
-  drawArmIK(shX + 0.5, shY + 1.6, handA.x, handA.y, shirt, trim, SKIN_TONE, false);
-  ctx.restore();
+  drawSkateHero(feetX, feetY, mode === 'slide' ? 'slide' : mode === 'air' ? 'air' : mode === 'dead' ? 'dead' : 'ride', phase, charId, outfit, spin);
 }
 
 /* ---------- 交通工具 ---------- */
@@ -1828,6 +1955,21 @@ function drawCrashedRide() {
   else { ctx.translate(PX - 96, GROUND); ctx.rotate(-0.12); ctx.scale(0.86, 0.86); carParts(0.5, charId, outfit); }
   ctx.restore();
 }
+function drawWreck(w) {
+  const sx = w.x - scrollX;
+  if (sx < viewWorldLeft() - 130 || sx > viewWorldRight() + 90) return;
+  const outfit = SKINS[store.skin] || SKINS[0];
+  const charId = store.char === 'girl' ? 'girl' : 'boy';
+  ctx.save();
+  ctx.globalAlpha = 1 - clamp((w.t - 1.05) / 0.6, 0, 1);
+  ctx.translate(sx, w.y); ctx.rotate(w.rot);
+  const sc = w.tier === 3 ? 0.8 : w.tier === 2 ? 0.84 : 0.88;
+  ctx.scale(sc, sc);
+  if (w.tier === 1) bikeParts(w.t * 7);
+  else if (w.tier === 2) motoParts(w.t * 7);
+  else carParts(w.t * 7, charId, outfit);
+  ctx.restore();
+}
 function drawSparkle(x, y, r, color) {
   ctx.fillStyle = color;
   ctx.beginPath();
@@ -1863,7 +2005,7 @@ function drawVehiclePickup(v, sx) {
 }
 function drawRideIcon(tier, cx, cy, charId, outfit) {
   ctx.save();
-  if (tier === 0) { ctx.translate(cx, cy); drawHead(0, 0, 7, charId, outfit, 0); }
+  if (tier === 0) { ctx.translate(cx, cy + 4.5); ctx.rotate(-0.2); ctx.scale(0.58, 0.58); drawSkateboard(0, 0, 0, outfit, 0.6, 1); }
   else if (tier === 1) { ctx.translate(cx - 1, cy + 9); ctx.scale(0.36, 0.36); bikeParts(0.5); }
   else if (tier === 2) { ctx.translate(cx, cy + 9.5); ctx.scale(0.37, 0.37); motoParts(0.4); }
   else { ctx.translate(cx, cy + 7.5); ctx.scale(0.32, 0.32); carParts(0.4, charId, outfit); }
@@ -1997,7 +2139,7 @@ function drawHUD() {
   // 当前座驾
   drawPill(16, 60, 122, 28, 'rgba(9,42,54,.55)', 'rgba(255,255,255,.28)', 1.2);
   drawRideIcon(ride, 36, 74, store.char, SKINS[store.skin] || SKINS[0]);
-  text(ride === 0 && sliding ? '滑板' : TIERS[ride].name, 54, 75, 12.5, '#fffdf2', 'left', 900);
+  text(TIERS[ride].name, 54, 75, 12.5, '#fffdf2', 'left', 900);
   for (let i = 1; i <= 3; i++) {
     ctx.beginPath(); ctx.arc(106 + (i - 1) * 9, 74, 3, 0, TAU);
     if (i <= ride) { ctx.fillStyle = city.accent; ctx.fill(); }
@@ -2013,6 +2155,7 @@ function drawHUD() {
   text(ms, sx + mw / 2, 42, bigSize, '#ffffff', 'center', 900, '#143c47', 7);
   text('米', sx + mw + 6 + uw / 2, 48, 19, '#ffe16a', 'center', 900, '#143c47', 5);
   text(`最佳 ${best} 米`, W / 2, 76, 11, 'rgba(255,255,255,.92)', 'center', 800, 'rgba(10,40,50,.55)', 3);
+  text(`难度 ${diffStage + 1}`, W - 20, 76, 11, '#ffe16a', 'right', 800, 'rgba(10,40,50,.55)', 3);
   drawSoundBtn();
   // 当前任务
   const m = store.missions.find(x => x && !x.done) || store.missions[0];
@@ -2029,7 +2172,7 @@ function drawHUD() {
     const a = clamp(hintTimer / 0.6, 0, 1);
     ctx.globalAlpha = a;
     drawPill(W / 2 - 164, 126, 328, 30, 'rgba(9,42,54,.7)', 'rgba(255,255,255,.3)', 1.2);
-    text('点按跳跃 · 按住滑板 · 吃掉路上的车就加速', W / 2, 142, 12.5, '#fffdf2', 'center', 800);
+    text('点按跳跃 · 按住「滑」压低钻招牌 · 吃车加速', W / 2, 142, 12.5, '#fffdf2', 'center', 800);
     ctx.globalAlpha = 1;
   }
   // 控制按钮
@@ -2223,7 +2366,7 @@ function drawOver() {
 
   let msg = newSkinName ? `解锁新穿搭：${newSkinName}！` : (newBest ? '刷新了这座城市的最好成绩' : (missionDoneCount > 0 ? `完成了 ${missionDoneCount} 个任务，奖励已入账` : '再来一局，冲刺更远的街区'));
   text(msg, cx, y + 268, 13.5, (newSkinName || newBest) ? '#b3552f' : '#5d777a', 'center', 800);
-  text(`座驾 ${TIERS[maxRide].name} · 二段跳 ${dblCount} 次 · 完成任务 ${missionDoneCount} 个`, cx, y + 292, 11.5, '#7b8f90', 'center', 700);
+  text(`最高座驾 ${TIERS[maxRide].name} · 二段跳 ${dblCount} 次 · 完成任务 ${missionDoneCount} 个`, cx, y + 292, 11.5, '#7b8f90', 'center', 700);
 
   const b1 = { x: cx - 112, y: y + 320, w: 224, h: 52 };
   overBtn.again = b1;
@@ -2277,6 +2420,8 @@ function render() {
       if (sx < xl - 50 || sx > xr + 20) continue;
       drawVehiclePickup(v, sx);
     }
+    // 被撞飞的座驾
+    for (const w of wrecks) drawWreck(w);
     // 摔倒时被甩在身后的座驾
     if (state === 'over' && crashedRide > 0) drawCrashedRide();
     // 角色 / 座驾
@@ -2286,15 +2431,18 @@ function render() {
     else if (bird.y < GROUND - 0.5) mode = 'air';
     else mode = 'run';
     if (state === 'playing') {
-      if (sliding && ride === 0 && Math.random() < 0.5) {
-        particles.push({ x: PX - 24 + Math.random() * 8, y: GROUND - 4, vx: -rand(40, 130), vy: -rand(10, 60), life: 0.3, max: 0.3, size: 3, color: 'rgba(255,255,255,.75)' });
+      if (ride === 0 && bird.y >= GROUND - 0.5 && Math.random() < (sliding ? 0.5 : 0.16)) {
+        particles.push({ x: PX - 26 + Math.random() * 8, y: GROUND - 4, vx: -rand(40, 130), vy: -rand(10, 60), life: 0.3, max: 0.3, size: sliding ? 3 : 2.4, color: 'rgba(255,255,255,.72)' });
       }
       // 座驾尾尘
       if (ride > 0 && bird.y >= GROUND - 0.5 && Math.random() < (ride === 3 ? 0.32 : 0.5)) {
         particles.push({ x: PX - (ride === 3 ? 40 : 26) + rand(-3, 3), y: GROUND - rand(2, 8), vx: -rand(50, 150), vy: -rand(8, 46), life: 0.34, max: 0.34, size: ride === 3 ? 3.6 : 2.8, color: 'rgba(255,246,220,.72)' });
       }
     }
+    const invBlink = hitInv > 0 && state === 'playing';
+    if (invBlink) ctx.globalAlpha = 0.62 + 0.3 * Math.sin(time * 30);
     drawHeroUnit(PX, bird.y, mode, time * (10 + runSpeed / 60), scrollX / 12);
+    if (invBlink) ctx.globalAlpha = 1;
     // 粒子
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.max);
@@ -2325,7 +2473,7 @@ function getPos(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
 }
-function toggleMute() { store.muted = !store.muted; persist(); if (!store.muted) sfx('select'); }
+function toggleMute() { store.muted = !store.muted; persist(); if (!store.muted) { unlockAudio(); sfx('select'); } applyMusicVolume(); }
 function selectCity(id) {
   if (!CITIES[id] || id === cityId) return;
   cityId = id; city = CITIES[id]; store.city = id; persist();
@@ -2457,11 +2605,13 @@ window.__game = {
   get obstacles() { return obstacles.map(o => ({ x: o.x, type: o.type, w: o.w, passed: o.passed })); },
   get tokensLeft() { return tokens.filter(t => !t.got).length; },
   get speed() { return runSpeed; },
+  get baseSpeed() { const t = TIERS[ride]; return t.speed + Math.min(t.gain, meters * t.rate); },
   get best() { return best; },
   get scrolling() { return scrollX; },
   get missions() { return store.missions.map(m => m ? { type: m.type, label: m.label, progress: m.progress, target: m.target, done: !!m.done } : null); },
   get overAge() { return state === 'over' ? performance.now() - overAt : 0; },
   get tier() { return ride; },
+  get tierName() { return TIERS[ride].name; },
   get maxRide() { return maxRide; },
   get crashedRide() { return crashedRide; },
   get zoom() { return zoom; },
@@ -2472,6 +2622,13 @@ window.__game = {
   get weatherId() { return weatherId; },
   get weathers() { return WEATHER_IDS.slice(); },
   get lightning() { return { flash: stormFx.flash, bolt: stormFx.bolt }; },
+  get difficulty() { return { level: Math.round(diffLevel()), time: +runTime.toFixed(2), speedBoost: +timeBoost().toFixed(3), gap: +gapFactor().toFixed(3), stage: diffStage, maxStage: 4 }; },
+  get runTime() { return runTime; },
+  get hitInv() { return hitInv; },
+  get bails() { return bails; },
+  get lastBail() { return lastBail; },
+  get wrecks() { return wrecks.length; },
+  get music() { return { title: MUSIC.title, bpm: MUSIC.bpm, loopSteps: MUSIC.steps, step: MUSIC.step, timer: !!MUSIC.timer, bus: !!MUSIC.bus, muted: store.muted, context: actx ? actx.state : 'none', gain: MUSIC.gain, busGain: MUSIC.bus ? +MUSIC.bus.gain.value.toFixed(3) : 0 }; },
   selectChar, cycleChar, selectWeather, cycleWeather, triggerLightning,
   setTier(t, snap = true) { ride = clamp(t | 0, 0, 3); zoomTarget = TIERS[ride].zoom; if (snap) zoom = zoomTarget; maxRide = Math.max(maxRide, ride); },
   setPaused(v) { paused = !!v; },
