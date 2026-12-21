@@ -2509,7 +2509,7 @@ canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   unlockAudio();
   const p = getPos(e);
-  if (state !== 'playing' && Math.hypot(p.x - (W - 36), p.y - 38) <= 24) { toggleMute(); return; }
+  if (Math.hypot(p.x - (W - 36), p.y - 38) <= 24) { toggleMute(); return; }
   if (state === 'menu') {
     const lay = menuLayout();
     const cityW = 92, gap = 8, total = cityW * 4 + gap * 3, x0 = (W - total) / 2;
