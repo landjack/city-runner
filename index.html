@@ -331,7 +331,7 @@ const WEATHERS = [
   { id: 'drizzle', name: '小雨', mult: 1.15, skyTop: '#6f8a9d', skyBot: '#c5d2d5', skyMix: 0.6, sun: 0.16, sunTint: '#f4f7ef', cloud: '#e8eff1', cloudA: 0.72, cloudSpeed: 1.15, cloudDrift: 8, cloudScale: 1.25, dark: 'rgba(16,34,48,.07)', rain: { n: 54, speed: 690, len: 12, alpha: 0.34, wind: -0.14, width: 1.25 }, splash: 0.55 },
   { id: 'fog', name: '大雾', mult: 1.25, skyTop: '#b6c5c8', skyBot: '#e3e8e3', skyMix: 0.76, sun: 0.22, sunTint: '#fff1cd', cloud: '#ffffff', cloudA: 0.3, cloudSpeed: 0.55, cloudDrift: 3, cloudScale: 1.15, fog: 1 },
   { id: 'storm', name: '暴雨', mult: 1.4, skyTop: '#1b2838', skyBot: '#465b6c', skyMix: 0.83, sun: 0, cloud: '#3a4858', cloudA: 0.86, cloudSpeed: 1.75, cloudDrift: 14, cloudScale: 1.2, stormCloud: '#344252', stormAlpha: 0.95, dark: 'rgba(8,20,34,.24)', rain: { n: 150, speed: 1180, len: 28, alpha: 0.52, wind: -0.3, width: 1.75 }, splash: 1, lightning: 1 },
-  { id: 'typhoon', name: '台风', mult: 1.5, skyTop: '#253746', skyBot: '#637981', skyMix: 0.78, sun: 0, cloud: '#3d4e5b', cloudA: 0.9, cloudSpeed: 3.2, cloudDrift: 42, cloudScale: 1.3, stormCloud: '#364754', stormAlpha: 0.95, dark: 'rgba(8,22,34,.22)', rain: { n: 170, speed: 1520, len: 38, alpha: 0.5, wind: -0.78, width: 1.9 }, splash: 1, wind: 1, leaves: 1 }
+  { id: 'typhoon', name: '台风', mult: 1.5, skyTop: '#253746', skyBot: '#637981', skyMix: 0.78, sun: 0, cloud: '#3d4e5b', cloudA: 0.9, cloudSpeed: 3.2, cloudDrift: 42, cloudScale: 1.3, stormCloud: '#364754', stormAlpha: 0.95, dark: 'rgba(8,22,34,.22)', rain: { n: 170, speed: 1520, len: 38, alpha: 0.5, wind: -0.78, width: 1.9 }, splash: 1, wind: 1, leaves: 1, debris: 1 }
 ];
 const WEATHER_IDS = WEATHERS.map(w => w.id);
 const WEATHER_MAP = {};
@@ -744,18 +744,50 @@ function refreshMissionsAfterRun() {
 /* ---------- 关卡生成 ---------- */
 const OB_W = { bar: 48, sign: 76, cone: 46, sweeper: 70 };
 const OB_H = { bar: 44, sign: 88, cone: 28, sweeper: 50 };
+let obSeq = 0;
 function addOb(type, x) {
   const w = OB_W[type] || 48, h = OB_H[type] || 44;
   obstacles.push({
-    x, type, w, h, passed: false, smashed: false, phased: false, seed: Math.random() * 10,
+    id: ++obSeq, x, type, w, h, passed: false, smashed: false, phased: false, seed: Math.random() * 10,
     vx: type === 'sweeper' ? -(66 + Math.min(26, diffStage * 6)) : 0,
     minGap: 999
   });
+}
+/* ---------- 台风：迎面吹来的杂物（可碰撞障碍） ---------- */
+const DEBRIS_KINDS = [
+  { kind: 'carton', air: 0, w: 46, h: 38, vx: 86 },
+  { kind: 'bin', air: 0, w: 48, h: 38, vx: 76 },
+  { kind: 'umbrella', air: 1, w: 58, h: 40, vx: 112 },
+  { kind: 'bag', air: 1, w: 48, h: 34, vx: 98 }
+];
+const DEBRIS_MAP = {};
+for (const dd of DEBRIS_KINDS) DEBRIS_MAP[dd.kind] = dd;
+const DEBRIS_CHANCE = 0.26;
+const DEBRIS_AIR_GAP = 34; // 空中杂物底边离地高度：站立 / 骑车会撞上，按住「滑」可从下方钻过
+function addDebris(def, x) {
+  const y = def.air ? GROUND - DEBRIS_AIR_GAP - def.h : GROUND - def.h;
+  obstacles.push({
+    id: ++obSeq, x, type: 'debris', dk: def.kind, air: !!def.air, y, w: def.w, h: def.h,
+    passed: false, smashed: false, phased: false, seed: Math.random() * 10,
+    vx: -(def.vx + rand(0, 18) + Math.min(26, diffStage * 5)),
+    baseVx: def.vx, minGap: 999
+  });
+  return x + def.w;
+}
+function spawnDebris(sp, at) {
+  const def = DEBRIS_KINDS[(Math.random() * DEBRIS_KINDS.length) | 0];
+  const vxAbs = def.vx + Math.min(26, diffStage * 5);
+  // 杂物迎面飞来，比同距离的固定障碍更快贴脸：多留一段缓冲，避免刚落地就被迫起跳 / 下滑
+  const lead = (sp + vxAbs + 10) * (def.air ? 0.95 : 0.82) + def.w;
+  const x = at + lead;
+  addDebris(def, x);
+  return x + def.w;
 }
 function obRect(ob) {
   if (ob.type === 'bar') return { x: ob.x + 3, y: GROUND - 43, w: ob.w - 6, h: 41 };
   if (ob.type === 'cone') return { x: ob.x + 4, y: GROUND - 27, w: ob.w - 8, h: 25 };
   if (ob.type === 'sweeper') return { x: ob.x + 5, y: GROUND - 47, w: ob.w - 10, h: 45 };
+  if (ob.type === 'debris') return { x: ob.x + 5, y: ob.y + 2, w: ob.w - 10, h: ob.h - 4 };
   return { x: ob.x + 4, y: GROUND - 126, w: ob.w - 8, h: 84 };
 }
 function addTok(x, y) { tokens.push({ x, y, got: false, ph: Math.random() * TAU }); }
@@ -880,8 +912,8 @@ function fillWorld() {
       nextSpawnX = spawnVehicle(nextSpawnX, want);
       continue;
     }
-    const endX = spawnPattern(nextSpawnX);
     const sp = curSpeed();
+    const endX = weather.debris && Math.random() < DEBRIS_CHANCE ? spawnDebris(sp, nextSpawnX) : spawnPattern(nextSpawnX);
     let gapMul = 1;
     if (eventId === 'roadwork') gapMul = 0.88;
     else if (eventId === 'jam') gapMul = 0.93;
@@ -917,6 +949,10 @@ function startRun() {
   userPaused = false;
   state = 'playing';
   sfx('jump');
+  if (weather.debris) {
+    popText('台风天 · 当心迎面吹来的杂物', PX + 120, GROUND - 252, '#fffdf2', 15.5);
+    popText('高的按住「滑」钻过 · 低的跳过去', PX + 120, GROUND - 228, '#ffe16a', 12.5);
+  }
   burst(PX - 16, GROUND, 5, ['rgba(255,255,255,.85)', city.accent], 80, 3);
 }
 function goMenu() {
@@ -2447,6 +2483,158 @@ function drawSweeperObstacle(ob, sx) {
   }
   ctx.globalAlpha = 1;
 }
+/* ---------- 台风：迎面吹来的杂物 ---------- */
+function drawDebrisObstacle(ob, sx) {
+  const cx = sx + ob.w / 2, cy = ob.y + ob.h / 2;
+  // 地面投影：空中飞物的影子更淡
+  ctx.fillStyle = ob.air ? 'rgba(10,30,30,.1)' : 'rgba(10,30,30,.16)';
+  ctx.beginPath(); ctx.ellipse(cx, GROUND - 2, ob.w * 0.4, 4.2, 0, 0, TAU); ctx.fill();
+  // 身后拖着的风线（风从右往左吹）
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.75)';
+  for (let i = 0; i < 3; i++) {
+    const ph = (time * 2.8 + i * 0.33 + ob.seed) % 1;
+    const gx = sx + ob.w + 2 + ph * 26;
+    const gy = cy + (i - 1) * ob.h * 0.28 + Math.sin(time * 8 + i * 2 + ob.seed) * 2.5;
+    ctx.globalAlpha = (1 - ph) * 0.6;
+    ctx.lineWidth = 1.7 - i * 0.25;
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + 18 - ph * 6, gy - 2); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (ob.dk === 'carton') drawDebrisCarton(ob);
+  else if (ob.dk === 'bin') drawDebrisBin(ob);
+  else if (ob.dk === 'umbrella') drawDebrisUmbrella(ob);
+  else drawDebrisBag(ob);
+  ctx.restore();
+}
+function drawDebrisCarton(ob) {
+  ctx.save();
+  ctx.rotate(-(time * 6.4 + ob.seed * 1.7));
+  // 瓦楞纸箱（被风吹得在地上翻滚）
+  ctx.fillStyle = '#d9a564'; ctx.strokeStyle = OL; ctx.lineWidth = 2.4;
+  roundRectPath(-14, -12, 28, 24, 3.5); ctx.fill();
+  ctx.fillStyle = '#ecc488'; roundRectPath(-14, -12, 28, 7.4, 3.5); ctx.fill();
+  ctx.strokeStyle = 'rgba(21,60,71,.5)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(-14, -4.6); ctx.lineTo(14, -4.6); ctx.stroke();
+  // 封箱胶带
+  ctx.fillStyle = '#b57d42'; ctx.fillRect(-3, -12, 6, 24);
+  ctx.strokeStyle = 'rgba(21,60,71,.42)'; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(-3, -12); ctx.lineTo(-3, 12); ctx.moveTo(3, -12); ctx.lineTo(3, 12); ctx.stroke();
+  // 面单
+  ctx.fillStyle = '#fff7e0'; ctx.strokeStyle = 'rgba(21,60,71,.5)'; ctx.lineWidth = 1;
+  roundRectPath(4.6, 1.2, 8, 8.8, 1.2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6.2, 4); ctx.lineTo(11, 4); ctx.moveTo(6.2, 6.6); ctx.lineTo(11, 6.6); ctx.stroke();
+  // 轮廓 + 高光
+  ctx.strokeStyle = OL; ctx.lineWidth = 2.4;
+  roundRectPath(-14, -12, 28, 24, 3.5); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(-11.4, -8.6); ctx.lineTo(-11.4, 7); ctx.stroke();
+  ctx.restore();
+}
+function drawDebrisBin(ob) {
+  const cols = [['#3fb38a', '#2c7f66'], ['#4f9fe0', '#3374ae'], ['#f0a33a', '#bf7a24']];
+  const c = cols[Math.floor(ob.seed * 7) % cols.length];
+  ctx.save();
+  ctx.rotate(-0.1 + Math.sin(time * 6.2 + ob.seed * 2) * 0.16);
+  ctx.scale(0.92, 0.92); ctx.translate(4, -1);
+  // 倒下的轮式垃圾桶：桶口朝左，被风吹得一路滚动
+  ctx.fillStyle = c[0]; ctx.strokeStyle = OL; ctx.lineWidth = 2.6;
+  roundRectPath(-15, -12, 31, 24, 7); ctx.fill(); ctx.stroke();
+  // 桶身筋条 + 高光
+  ctx.strokeStyle = 'rgba(21,60,71,.32)'; ctx.lineWidth = 1.4;
+  for (const xx of [-6, 2, 10]) { ctx.beginPath(); ctx.moveTo(xx, -9.4); ctx.lineTo(xx, 9.4); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-9, -8); ctx.lineTo(8, -8); ctx.stroke();
+  // 桶底
+  ctx.fillStyle = c[1]; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
+  roundRectPath(14, -12.6, 5, 25.2, 2.2); ctx.fill(); ctx.stroke();
+  // 桶口 + 被风掀开的盖子
+  ctx.fillStyle = c[1];
+  roundRectPath(-19.5, -13.6, 6.4, 27.2, 2.6); ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.translate(-17, -11); ctx.rotate(-0.46 + Math.sin(time * 9 + ob.seed) * 0.16);
+  ctx.fillStyle = c[1]; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
+  roundRectPath(-8, -3, 8, 6, 2.6); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  // 轮子
+  for (const wx of [7, 12.6]) {
+    ctx.fillStyle = '#22323c'; ctx.strokeStyle = OL; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(wx, 13, 3.8, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#cdd9dc'; ctx.beginPath(); ctx.arc(wx, 13, 1.3, 0, TAU); ctx.fill();
+  }
+  // 桶口飘出的纸屑
+  for (let i = 0; i < 2; i++) {
+    const ph = (time * 2.1 + i * 0.42 + ob.seed) % 1;
+    ctx.save(); ctx.translate(-17 - ph * 8, -15 - Math.sin(ph * Math.PI) * 10 + i * 4); ctx.rotate(ph * 6 + i);
+    ctx.fillStyle = `rgba(255,250,235,${(0.92 * (1 - ph * 0.75)).toFixed(3)})`; ctx.strokeStyle = 'rgba(21,60,71,.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.rect(-3, -2, 6, 4); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function drawDebrisUmbrella(ob) {
+  const cols = [['#ff6f61', '#ffd9d3'], ['#ffd23f', '#fff3c2'], ['#58b9ff', '#d6efff'], ['#b48cff', '#ece0ff']];
+  const c = cols[Math.floor(ob.seed * 7) % cols.length];
+  ctx.save();
+  ctx.rotate(time * 4.6 + ob.seed * 2.3);
+  // 伞柄（J 形弯钩）
+  ctx.strokeStyle = OL; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(0, -1); ctx.lineTo(0, 11.5); ctx.quadraticCurveTo(0.6, 15.4, -3.4, 15); ctx.stroke();
+  // 被风吹翻的伞面（向上张开的浅碗）
+  ctx.fillStyle = c[0]; ctx.strokeStyle = OL; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-18, 1);
+  ctx.quadraticCurveTo(-17, -13, 0, -14);
+  ctx.quadraticCurveTo(17, -13, 18, 1);
+  ctx.quadraticCurveTo(13.5, -3, 9, 1);
+  ctx.quadraticCurveTo(4.5, -3, 0, 1);
+  ctx.quadraticCurveTo(-4.5, -3, -9, 1);
+  ctx.quadraticCurveTo(-13.5, -3, -18, 1);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // 伞面分片 + 高光
+  ctx.strokeStyle = 'rgba(21,60,71,.36)'; ctx.lineWidth = 1.3;
+  for (const ax of [-9, 0, 9]) { ctx.beginPath(); ctx.moveTo(ax * 0.16, -13); ctx.quadraticCurveTo(ax * 0.86, -7, ax, 0); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(-13.4, -6.4); ctx.quadraticCurveTo(-9.4, -11.4, -2.4, -12.4); ctx.stroke();
+  // 伞尖
+  ctx.fillStyle = c[1]; ctx.strokeStyle = OL; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(-2.4, -13.6); ctx.lineTo(2.4, -13.6); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function drawDebrisBag(ob) {
+  const fl = Math.sin(time * 9 + ob.seed * 3);
+  const path = () => {
+    ctx.beginPath();
+    ctx.moveTo(13, -3);
+    ctx.bezierCurveTo(7, -7, -3, -12.4, -10, -9.6);
+    ctx.bezierCurveTo(-15.4, -7.4, -16.6, 0.6, -13.4, 5.6);
+    ctx.bezierCurveTo(-10, 10.8, -1, 9.4, 4, 8);
+    ctx.bezierCurveTo(8, 7, 11.6, 4.8, 13.4, 3.2);
+    ctx.bezierCurveTo(11.4, 1.4, 11.4, -1.2, 13, -3);
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.rotate(fl * 0.16 - 0.1); ctx.translate(0, fl * 1.1);
+  // 鼓胀的塑料袋：扎口朝右，被风从右往左吹
+  path(); ctx.fillStyle = 'rgba(240,247,252,.95)'; ctx.strokeStyle = OL; ctx.lineWidth = 2.2; ctx.fill(); ctx.stroke();
+  // 扎口的小结 + 两只小耳朵（被风吹得朝右上翘）
+  ctx.fillStyle = 'rgba(231,241,248,.98)'; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  ctx.beginPath(); ctx.moveTo(12.4, -2.2); ctx.lineTo(16.6, -5.2); ctx.lineTo(14.8, -1.2); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(12.8, 0.6); ctx.lineTo(16.2, 3.6); ctx.lineTo(13.8, 2.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+  roundRectPath(10.4, -2.8, 4.4, 6.2, 2); ctx.fillStyle = 'rgba(225,237,246,.98)'; ctx.fill(); ctx.stroke();
+  // 袋身红蓝条纹（便利店背心袋）
+  ctx.save(); path(); ctx.clip();
+  ctx.fillStyle = 'rgba(79,159,224,.5)'; ctx.fillRect(-18, -2.4, 36, 2.4);
+  ctx.fillStyle = 'rgba(255,111,97,.42)'; ctx.fillRect(-18, 0.6, 36, 1.6);
+  ctx.restore();
+  // 高光与褶皱
+  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(-11.4, -7.2); ctx.quadraticCurveTo(-14, -3.4, -13.6, 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(21,60,71,.3)'; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(6.4, -4.6); ctx.quadraticCurveTo(7.6, 0.6, 6, 6); ctx.stroke();
+  ctx.restore();
+}
 function drawBannerObstacle(ob, sx) {
   const x = sx, w = 76, top = GROUND - 128, h = 88, by = city.bldg;
   // 吊绳
@@ -2883,6 +3071,7 @@ function render() {
       if (ob.type === 'bar') drawBarObstacle(ob, sx);
       else if (ob.type === 'cone') drawConeObstacle(ob, sx);
       else if (ob.type === 'sweeper') drawSweeperObstacle(ob, sx);
+      else if (ob.type === 'debris') drawDebrisObstacle(ob, sx);
       else drawBannerObstacle(ob, sx);
     }
     for (const tk of tokens) {
@@ -3119,7 +3308,7 @@ window.__game = {
   get runTokens() { return runTokens; },
   get cityId() { return cityId; },
   get bird() { return { y: bird.y, vy: bird.vy, jumps: jumpsUsed, sliding }; },
-  get obstacles() { return obstacles.map(o => ({ x: o.x, type: o.type, w: o.w, passed: o.passed, smashed: !!o.smashed, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
+  get obstacles() { return obstacles.map(o => ({ id: o.id, x: o.x, y: o.y, air: !!o.air, dk: o.dk, type: o.type, w: o.w, passed: o.passed, smashed: !!o.smashed, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
   get tokensLeft() { return tokens.filter(t => !t.got).length; },
   get speed() { return runSpeed; },
   get baseSpeed() { const t = TIERS[ride]; return t.speed + Math.min(t.gain, meters * t.rate); },
@@ -3175,6 +3364,9 @@ window.__game = {
     nextSpawnX = scrollX + 6000; nextVehicleX = scrollX + 6000;
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
+  get debrisOn() { return !!weather.debris; },
+  get debrisList() { return obstacles.filter(o => o.type === 'debris').map(o => ({ x: +(o.x - scrollX).toFixed(1), dk: o.dk, air: o.air, vx: +o.vx.toFixed(1), passed: o.passed })); },
+  debugDebris(kind, dx = 300) { const def = DEBRIS_MAP[kind]; if (!def) return -1; addDebris(def, scrollX + dx); return obstacles.length - 1; },
   setSlide(v) { keySlide = !!v; if (!v) { slideHeld = false; slideIds.clear(); } },
   setBird(y, vy = 0, jumps = 0) { bird.y = y; bird.vy = vy; jumpsUsed = jumps; jumpBuf = 0; },
   setBirdY(y) { bird.y = y; },
