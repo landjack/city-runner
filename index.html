@@ -529,7 +529,7 @@ function drawTangshang(cx, by, L) {
   ctx.fillStyle = L.accent; ctx.beginPath(); ctx.moveTo(cx - 46, by - 44); ctx.quadraticCurveTo(cx, by - 60, cx + 56, by - 44); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#fff7e0'; ctx.beginPath(); ctx.ellipse(cx, by - 52, 20, 9, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, by - 52, 4, 0, TAU); ctx.fill();
-  ctx.fillStyle = L.line; for (let i = 0; i < 3; i++) ctx.fillRect(cx - 35 + i * 8, by - 100, 2, 54); ctx.fillRect(cx + 14 + i * 8, by - 124, 2, 78);
+  ctx.fillStyle = L.line; for (let i = 0; i < 3; i++) { ctx.fillRect(cx - 35 + i * 8, by - 100, 2, 54); ctx.fillRect(cx + 14 + i * 8, by - 124, 2, 78); }
 }
 
 const CITIES = {
@@ -672,7 +672,7 @@ let eventId = '', eventName = '', eventStartMeters = 0, eventUntilMeters = 0, ne
 let runGrade = 'C', newBestScore = false;
 const EVENTS = [
   { id: 'roadwork', name: '施工封路', desc: '连续路障 · 间距收紧', color: '#ff8a4c' },
-  { id: 'jam', name: '早高峰', desc: '座驾更密 · 撞车更快回流', color: '#ffd23f' },
+  { id: 'jam', name: '早高峰', desc: '人车混行 · 座驾更密', color: '#ffd23f' },
   { id: 'rain', name: '突降暴雨', desc: '雷击干扰 · 视线变差', color: '#8fc7ff' },
   { id: 'sprint', name: '长直道冲刺', desc: '提速 15% · 金币翻倍', color: '#7bf0b0' }
 ];
@@ -800,11 +800,54 @@ function spawnDebris(sp, at) {
   addDebris(def, x);
   return x + def.w;
 }
+/* ---------- 移动路障：同行 / 逆行行人、外卖电动车、汽车（所有地图与天气通用） ---------- */
+const MOVER_DEF = {
+  ped:   { w: 34, h: 62, same: [56, 82],  opp: [54, 80],  pSame: 0.5,  extra: 0.08 },
+  ebike: { w: 60, h: 68, same: [78, 90],  opp: [96, 128], pSame: 0.3,  extra: 0.18 },
+  car:   { w: 92, h: 52, same: [48, 68],  opp: [104, 136], pSame: 0.28, extra: 0.26 }
+};
+function moverChance() {
+  let c = 0.42 + Math.min(0.18, diffStage * 0.045);
+  if (eventId === 'jam') c += 0.14;
+  else if (eventId === 'sprint') c -= 0.12;
+  return clamp(c, 0.12, 0.62);
+}
+function pickMoverKind() {
+  const r = Math.random();
+  return r < 0.44 ? 'ped' : r < 0.77 ? 'ebike' : 'car';
+}
+/* 按“到达时刻”对齐槽位：同行（同向）慢速前进、被玩家从背后追上；逆行则更快贴脸。
+   同行车辆（外卖车 / 汽车）只在已经骑上座驾（速度更快）后出现，保证单跳能安全越过。 */
+function spawnMover(sp, slotX, forceKind, forceDir, forceSpeed) {
+  const kind = forceKind || pickMoverKind();
+  const def = MOVER_DEF[kind];
+  let dir = forceDir || (Math.random() < def.pSame ? 1 : -1);
+  if (!forceDir && dir === 1 && kind !== 'ped' && ride < 1) dir = -1;
+  const range = dir === 1 ? def.same : def.opp;
+  const speed = forceSpeed || rand(range[0], range[1]);
+  const vx = dir === 1 ? speed : -speed;
+  let T = Math.max(0.85, (slotX - (scrollX + PX)) / sp);
+  let x0 = (scrollX + PX) + (sp - vx) * T;
+  const xMin = scrollX + viewWorldRight() + 40 + def.w;
+  if (x0 < xMin) x0 = xMin;
+  const arriveT = (x0 - (scrollX + PX)) / (sp - vx);
+  obstacles.push({
+    id: ++obSeq, x: x0, type: 'mover', mk: kind, dir, w: def.w, h: def.h,
+    passed: false, smashed: false, phased: false, seed: Math.random() * 10,
+    vx, baseVx: speed, minGap: 999
+  });
+  return { kind, dir, vx, w: def.w, x0, arriveT, extra: def.extra };
+}
 function obRect(ob) {
   if (ob.type === 'bar') return { x: ob.x + 3, y: GROUND - 43, w: ob.w - 6, h: 41 };
   if (ob.type === 'cone') return { x: ob.x + 4, y: GROUND - 27, w: ob.w - 8, h: 25 };
   if (ob.type === 'sweeper') return { x: ob.x + 5, y: GROUND - 47, w: ob.w - 10, h: 45 };
   if (ob.type === 'debris') return { x: ob.x + 5, y: ob.y + 2, w: ob.w - 10, h: ob.h - 4 };
+  if (ob.type === 'mover') {
+    if (ob.mk === 'car') return { x: ob.x + 6, y: GROUND - 46, w: ob.w - 12, h: 44 };
+    if (ob.mk === 'ebike') return { x: ob.x + 6, y: GROUND - 60, w: ob.w - 12, h: 58 };
+    return { x: ob.x + 6, y: GROUND - 56, w: ob.w - 12, h: 54 };
+  }
   return { x: ob.x + 4, y: GROUND - 126, w: ob.w - 8, h: 84 };
 }
 function addTok(x, y) { tokens.push({ x, y, got: false, ph: Math.random() * TAU }); }
@@ -930,13 +973,23 @@ function fillWorld() {
       continue;
     }
     const sp = curSpeed();
-    const endX = weather.debris && Math.random() < DEBRIS_CHANCE ? spawnDebris(sp, nextSpawnX) : spawnPattern(nextSpawnX);
     let gapMul = 1;
     if (eventId === 'roadwork') gapMul = 0.88;
     else if (eventId === 'jam') gapMul = 0.93;
     else if (eventId === 'sprint') gapMul = 1.5;
     const rest = Math.max(150, sp * gapFactor() * gapMul) + rand(0, 60);
-    nextSpawnX = endX + rest;
+    // 台风天的迎面杂物优先占位（保持原有密度），其余槽位再按概率替换成移动路障
+    if (weather.debris && Math.random() < DEBRIS_CHANCE) {
+      const endX = spawnDebris(sp, nextSpawnX);
+      nextSpawnX = endX + rest;
+    } else if (meters >= 15 && Math.random() < moverChance()) {
+      const m = spawnMover(sp, nextSpawnX);
+      const gapSec = rest / sp + m.extra;
+      nextSpawnX = Math.max(m.x0 + m.w + 60, scrollX + PX + sp * (m.arriveT + gapSec));
+    } else {
+      const endX = spawnPattern(nextSpawnX);
+      nextSpawnX = endX + rest;
+    }
   }
 }
 
@@ -973,6 +1026,9 @@ function startRun() {
   if (weather.drag) {
     popText('暴雨 · 地面积水', PX + 120, GROUND - 252, '#e2f4ff', 15.5);
     popText(`积水有阻力 · 速度 ×${weather.drag.toFixed(2)} · 踩水花`, PX + 120, GROUND - 228, '#9fdcff', 12.5);
+  }
+  if (!weather.debris && !weather.drag) {
+    popText('路上人车混行 · 看准时机跳过去', PX + 120, GROUND - 252, '#fffdf2', 15.5);
   }
   if (floodedNow()) splashBurst(PX - 16, GROUND, 7, 1);
   else burst(PX - 16, GROUND, 5, ['rgba(255,255,255,.85)', city.accent], 80, 3);
@@ -2636,6 +2692,250 @@ function drawSweeperObstacle(ob, sx) {
   ctx.globalAlpha = 1;
 }
 /* ---------- 台风：迎面吹来的杂物 ---------- */
+/* ---------- 移动路障绘制：行人 / 外卖电动车 / 对向汽车 ---------- */
+const PED_LOOKS = [
+  { coat: '#4f8fd9', coat2: '#3a72b8', pants: '#2f3d55', hair: '#2b2420', bag: 'brief', bagC: '#b9753a' },
+  { coat: '#ef7f6b', coat2: '#d3634f', pants: '#3c3646', hair: '#4b332a', bag: 'tote', bagC: '#79c98a' },
+  { coat: '#63c7a5', coat2: '#4aad8c', pants: '#41506e', hair: '#221d1c', bag: 'back', bagC: '#ffcf3f' },
+  { coat: '#f3eee2', coat2: '#d7cfbd', pants: '#34405a', hair: '#1f1b18', bag: 'back', bagC: '#8b6fe0' }
+];
+const EBIKE_PALS = [
+  { bike: '#ffd23f', dark: '#e2a91f', box: '#ffcc33', jacket: '#ffb23a', helmet: '#ffcc33' },
+  { bike: '#4f8fe6', dark: '#2f6cc4', box: '#3f86e0', jacket: '#3f86e0', helmet: '#3f86e0' },
+  { bike: '#45c08a', dark: '#2c9a6c', box: '#37b37c', jacket: '#37b37c', helmet: '#37b37c' }
+];
+const CAR_PALS = [
+  { body: '#e65b47', dark: '#c44534', glass: '#c9ecff' },
+  { body: '#3f7fe0', dark: '#2f66bb', glass: '#d6f0ff' },
+  { body: '#46b98d', dark: '#339a73', glass: '#d8f6ec' },
+  { body: '#f0b23c', dark: '#cf9222', glass: '#fff3d8' },
+  { body: '#8a7de0', dark: '#6b5cc7', glass: '#e9e4ff' },
+  { body: '#e8e2d4', dark: '#c5bcaa', glass: '#d9effc' }
+];
+function drawPedMover(ob, sx) {
+  const look = PED_LOOKS[Math.floor(ob.seed * 3.7) % PED_LOOKS.length];
+  ctx.save();
+  ctx.translate(sx + ob.w / 2, GROUND);
+  ctx.fillStyle = 'rgba(10,30,30,.18)';
+  ctx.beginPath(); ctx.ellipse(0, -0.5, 17, 4.4, 0, 0, TAU); ctx.fill();
+  if ((ob.dir || 1) < 0) ctx.scale(-1, 1);
+  const p = time * (7.4 + Math.min(2.4, Math.abs(ob.vx || 60) * 0.02)) + ob.seed * 2.6;
+  const sw = Math.sin(p), cw = Math.cos(p);
+  const hipY = -25.5, hipX = -0.5;
+  const footNear = { x: sw * 7.6 + 0.8, y: -2.6 - Math.max(0, cw) * 4.6 };
+  const footFar = { x: -sw * 7.6 + 0.4, y: -2.6 - Math.max(0, -cw) * 4.6 };
+  // 远侧手臂
+  const handFar = { x: -sw * 6.4 - 1.5, y: -30 + Math.abs(sw) * 1.2 };
+  drawArmIK(1.2, -43.5, handFar.x, handFar.y, look.coat2, shade(look.coat2, -18), '#e9ab83', true);
+  // 远侧腿
+  drawLegIK(hipX - 0.6, hipY, footFar.x, footFar.y, '#e9ab83', '#ece4d2', shade(look.coat2, -14), true, -1, 0.05, 11.2, 11.8, shade(look.pants, -16), null);
+  // 背包
+  if (look.bag === 'back') {
+    ctx.fillStyle = look.bagC; ctx.strokeStyle = OL; ctx.lineWidth = 2.1;
+    roundRectPath(-11.5, -45, 10.5, 17, 4.4); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(21,60,71,.35)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-10, -36); ctx.lineTo(-3.5, -36); ctx.stroke();
+  }
+  // 躯干（上衣）
+  limb([[hipX, hipY + 0.6], [0.6, -42.6]], look.coat, 12.4);
+  ctx.strokeStyle = look.coat2; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-4.6, -28.4); ctx.lineTo(3.6, -28.4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0.9, -42); ctx.lineTo(0.2, -29.5); ctx.stroke();
+  // 近侧腿
+  drawLegIK(hipX + 0.7, hipY + 0.4, footNear.x, footNear.y, SKIN_TONE, '#fffdf4', look.coat, false, -1, 0.05, 11.2, 11.8, look.pants, null);
+  // 近侧手臂
+  const handNear = { x: sw * 6.6 + 1.8, y: -30.6 - Math.abs(sw) * 0.6 };
+  drawArmIK(1.8, -43.2, handNear.x, handNear.y, look.coat, look.coat2, SKIN_TONE, false);
+  // 手提公文包 / 购物袋
+  if (look.bag === 'brief') {
+    ctx.fillStyle = look.bagC; ctx.strokeStyle = OL; ctx.lineWidth = 2;
+    roundRectPath(handNear.x - 1.5, handNear.y + 2.4, 11.5, 9.4, 2.2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(21,60,71,.45)'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(handNear.x - 0.5, handNear.y + 7); ctx.lineTo(handNear.x + 9.5, handNear.y + 7); ctx.stroke();
+  } else if (look.bag === 'tote') {
+    ctx.fillStyle = look.bagC; ctx.strokeStyle = OL; ctx.lineWidth = 2;
+    roundRectPath(handNear.x - 2, handNear.y + 2.6, 10.6, 12.5, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    roundRectPath(handNear.x + 0.6, handNear.y + 4.2, 4.2, 5.4, 1.6); ctx.fill();
+  }
+  // 头（3/4 侧面，和主角同一套圆润画风）
+  const hx = 3.4, hy = -52.6, r = 8.9;
+  ctx.fillStyle = look.hair; ctx.strokeStyle = OL; ctx.lineWidth = 2.1;
+  ctx.beginPath(); ctx.ellipse(hx - 1.9, hy - 2.6, r * 1.06, r * 0.98, -0.1, 0, TAU); ctx.fill(); ctx.stroke();
+  const fg = ctx.createRadialGradient(hx + 1.6, hy - 2, 1, hx, hy, r * 1.15);
+  fg.addColorStop(0, '#ffeede'); fg.addColorStop(0.6, '#ffd8b8'); fg.addColorStop(1, '#f6c29c');
+  ctx.fillStyle = fg; ctx.strokeStyle = OL; ctx.lineWidth = 2.1;
+  ctx.beginPath(); ctx.ellipse(hx, hy + 0.8, r * 0.97, r * 0.94, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  // 耳朵
+  ctx.fillStyle = '#f3b78f'; ctx.strokeStyle = OL; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.ellipse(hx - r * 0.82, hy + 1.4, 2.1, 2.8, -0.15, 0, TAU); ctx.fill(); ctx.stroke();
+  // 刘海
+  ctx.fillStyle = look.hair; ctx.strokeStyle = OL; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(hx - r * 0.95, hy - 1.0);
+  ctx.bezierCurveTo(hx - r * 1.08, hy - r * 0.86, hx - r * 0.56, hy - r * 1.1, hx - r * 0.06, hy - r * 1.08);
+  ctx.bezierCurveTo(hx + r * 0.52, hy - r * 1.06, hx + r * 0.94, hy - r * 0.74, hx + r * 0.86, hy - r * 0.16);
+  ctx.bezierCurveTo(hx + r * 0.62, hy - r * 0.5, hx + r * 0.3, hy - r * 0.46, hx + r * 0.12, hy - r * 0.22);
+  ctx.bezierCurveTo(hx - r * 0.04, hy - r * 0.44, hx - r * 0.42, hy - r * 0.44, hx - r * 0.62, hy - r * 0.2);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // 腮红
+  ctx.fillStyle = 'rgba(255,120,110,.4)';
+  ctx.beginPath(); ctx.ellipse(hx + r * 0.5, hy + r * 0.4, 2.2, 1.3, 0.1, 0, TAU); ctx.fill();
+  // 眼睛
+  ctx.fillStyle = '#22303a';
+  ctx.beginPath(); ctx.ellipse(hx + r * 0.42, hy + 0.4, 1.35, 1.75, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(hx + r * 0.78, hy + 0.4, 1.1, 1.5, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(hx + r * 0.42 - 0.4, hy - 0.2, 0.55, 0, TAU); ctx.fill();
+  // 嘴
+  ctx.strokeStyle = '#a34a3e'; ctx.lineWidth = 1.35; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(hx + r * 0.3, hy + r * 0.52); ctx.quadraticCurveTo(hx + r * 0.5, hy + r * 0.64, hx + r * 0.7, hy + r * 0.5); ctx.stroke();
+  ctx.restore();
+}
+function drawEbikeMover(ob, sx) {
+  const pal = EBIKE_PALS[Math.floor(ob.seed * 5.3) % EBIKE_PALS.length];
+  const dir = ob.dir || -1;
+  ctx.save();
+  ctx.translate(sx + ob.w / 2, GROUND);
+  ctx.fillStyle = 'rgba(10,30,30,.18)';
+  ctx.beginPath(); ctx.ellipse(0, -0.5, 30, 5, 0, 0, TAU); ctx.fill();
+  if (dir < 0) ctx.scale(-1, 1);
+  const bob = Math.sin(time * 10 + ob.seed * 2) * 0.8;
+  ctx.translate(0, bob * 0.4);
+  const spin = time * 13;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 车轮 + 前挡泥板
+  drawWheel(-17, -9, 8.6, spin, '#fff3c4');
+  drawWheel(17, -9, 8.6, spin, '#fff3c4');
+  ctx.strokeStyle = OL; ctx.lineWidth = 5.2; ctx.beginPath(); ctx.arc(17, -9, 11.2, Math.PI * 1.08, Math.PI * 1.72); ctx.stroke();
+  ctx.strokeStyle = pal.bike; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(17, -9, 11.2, Math.PI * 1.08, Math.PI * 1.72); ctx.stroke();
+  // 脚踏板
+  ctx.fillStyle = pal.dark; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
+  roundRectPath(-13, -16.5, 27, 7, 3); ctx.fill(); ctx.stroke();
+  // 后车身
+  ctx.fillStyle = pal.bike; ctx.strokeStyle = OL; ctx.lineWidth = 2.4;
+  roundRectPath(-27, -27, 19, 14, 5); ctx.fill(); ctx.stroke();
+  // 前立板
+  ctx.beginPath();
+  ctx.moveTo(5, -15.5); ctx.quadraticCurveTo(12, -17, 18, -32); ctx.lineTo(22, -38);
+  ctx.quadraticCurveTo(25, -37, 24, -33); ctx.lineTo(19, -17); ctx.closePath();
+  ctx.fillStyle = pal.bike; ctx.fill(); ctx.stroke();
+  // 座垫
+  ctx.fillStyle = '#22323c'; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
+  roundRectPath(-20, -35.5, 19, 6, 3); ctx.fill(); ctx.stroke();
+  // 车把
+  limb([[18, -35], [12, -46]], '#22323c', 2.8);
+  limb([[7, -47], [17, -46]], '#22323c', 2.6);
+  // 外卖箱（后座）
+  ctx.fillStyle = pal.box; ctx.strokeStyle = OL; ctx.lineWidth = 2.5;
+  roundRectPath(-31.5, -56, 24, 24, 5); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(21,60,71,.35)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-29.5, -50.5); ctx.lineTo(-9.5, -50.5); ctx.stroke();
+  ctx.fillStyle = '#fffdf4'; ctx.strokeStyle = 'rgba(21,60,71,.4)'; ctx.lineWidth = 1.4;
+  roundRectPath(-28.5, -48, 18, 10.5, 2.4); ctx.fill(); ctx.stroke();
+  ctx.save();
+  ctx.translate(-19.5, -42.4);
+  if (dir < 0) ctx.scale(-1, 1);
+  text('外卖', 0, 0.2, 7.4, '#1b3a45', 'center', 900);
+  ctx.restore();
+  ctx.fillStyle = '#ff6b5a'; ctx.strokeStyle = OL; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.arc(-30.2, -42, 1.9, 0, TAU); ctx.fill(); ctx.stroke();
+  // 骑手
+  drawLegIK(-7, -38, 4, -17.2, SKIN_TONE, '#fffdf4', pal.dark, false, -1, 0.18, 11.8, 12.2, '#2f3a48', null);
+  limb([[-7, -38], [3, -51.5]], pal.jacket, 11.6);
+  ctx.strokeStyle = '#fff7d6'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-6.4, -42); ctx.lineTo(1.8, -44.4); ctx.stroke();
+  drawArmIK(3, -50.5, 12, -45.8, pal.jacket, pal.dark, SKIN_TONE, false);
+  // 头盔 + 脸
+  ctx.fillStyle = SKIN_TONE; ctx.strokeStyle = OL; ctx.lineWidth = 2.1;
+  ctx.beginPath(); ctx.arc(11.5, -60.2, 7.7, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = pal.helmet; ctx.strokeStyle = OL; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(11, -61.5, 9, Math.PI * 0.94, Math.PI * 2.06); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(21,60,71,.5)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(4.6, -60); ctx.lineTo(8.6, -55.8); ctx.stroke();
+  ctx.save(); ctx.translate(15.8, -62.4); ctx.rotate(-0.12);
+  ctx.fillStyle = '#22323c'; ctx.strokeStyle = OL; ctx.lineWidth = 1.5;
+  roundRectPath(0, -2, 6.6, 3.8, 1.7); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#22303a';
+  ctx.beginPath(); ctx.ellipse(13.2, -58.2, 1.2, 1.55, 0, 0, TAU); ctx.fill();
+  // 大灯 + 光晕（迎面时更亮，起到预警作用）
+  const glow = ctx.createRadialGradient(24, -31, 1.5, 24, -31, 24);
+  glow.addColorStop(0, dir < 0 ? 'rgba(255,246,190,.85)' : 'rgba(255,246,190,.5)');
+  glow.addColorStop(1, 'rgba(255,246,190,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(24, -31, 24, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#fff7d6'; ctx.strokeStyle = OL; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(23.4, -31, 3.5, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function drawCarMover(ob, sx) {
+  const pal = CAR_PALS[Math.floor(ob.seed * 3.1) % CAR_PALS.length];
+  const dir = ob.dir || -1;
+  ctx.save();
+  ctx.translate(sx + ob.w / 2, GROUND);
+  ctx.fillStyle = 'rgba(10,30,30,.18)';
+  ctx.beginPath(); ctx.ellipse(0, -1, 45, 5.6, 0, 0, TAU); ctx.fill();
+  if (dir < 0) ctx.scale(-1, 1);
+  const bob = Math.sin(time * 13 + ob.seed * 3) * 0.6;
+  ctx.translate(0, bob * 0.4);
+  const spin = time * 12;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 前照灯光束（朝行驶方向，迎面时提醒玩家）
+  if (dir < 0) {
+    ctx.fillStyle = 'rgba(255,246,190,.15)';
+    ctx.beginPath(); ctx.moveTo(39, -24); ctx.lineTo(84, -42); ctx.lineTo(84, -6); ctx.closePath(); ctx.fill();
+  }
+  // 车身下半
+  ctx.fillStyle = pal.body; ctx.strokeStyle = OL; ctx.lineWidth = 2.8;
+  roundRectPath(-42, -31, 84, 22, 9); ctx.fill(); ctx.stroke();
+  // 车顶
+  ctx.beginPath();
+  ctx.moveTo(-27, -30.5); ctx.quadraticCurveTo(-24, -45, -10, -45.5);
+  ctx.lineTo(7, -45.5); ctx.quadraticCurveTo(18, -45, 24, -30.5); ctx.closePath();
+  ctx.fillStyle = pal.body; ctx.fill(); ctx.stroke();
+  // 侧窗
+  ctx.fillStyle = pal.glass; ctx.strokeStyle = OL; ctx.lineWidth = 2;
+  roundRectPath(-19.5, -42.5, 14, 8.5, 2.4); ctx.fill(); ctx.stroke();
+  roundRectPath(-2.5, -42.5, 15, 8.5, 2.4); ctx.fill(); ctx.stroke();
+  // 驾驶座剪影
+  ctx.save(); roundRectPath(-2.5, -42.5, 15, 8.5, 2.4); ctx.clip();
+  ctx.fillStyle = 'rgba(31,51,62,.78)';
+  ctx.beginPath(); ctx.arc(6, -38.6, 2.6, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(6, -33.6, 5.2, 3.4, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+  // 车窗高光
+  ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-17, -41); ctx.lineTo(-13.5, -37); ctx.moveTo(0, -41); ctx.lineTo(3.5, -37); ctx.stroke();
+  // 腰线 / 门缝
+  ctx.strokeStyle = 'rgba(21,60,71,.32)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-40, -21.5); ctx.lineTo(40, -21.5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-2, -30); ctx.lineTo(-2, -11.5); ctx.stroke();
+  ctx.fillStyle = 'rgba(21,60,71,.55)';
+  roundRectPath(-0.5, -27.5, 5, 2.2, 1.1); ctx.fill();
+  // 保险杠
+  ctx.fillStyle = '#22323c';
+  roundRectPath(-45, -17.5, 8, 6.5, 2.6); ctx.fill();
+  roundRectPath(38, -17.5, 8, 6.5, 2.6); ctx.fill();
+  // 车灯
+  ctx.fillStyle = '#fff7d6'; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  ctx.beginPath(); ctx.ellipse(40.5, -24, 3.3, 4.7, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ff5b4a';
+  ctx.beginPath(); ctx.ellipse(-42, -24.5, 3, 4.3, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  // 车轮
+  drawWheel(-26, -9.5, 10, spin, '#fffdf2');
+  drawWheel(26, -9.5, 10, spin, '#fffdf2');
+  // 前灯柔光
+  const glow = ctx.createRadialGradient(41, -24, 2, 41, -24, 22);
+  glow.addColorStop(0, dir < 0 ? 'rgba(255,246,190,.55)' : 'rgba(255,246,190,.28)');
+  glow.addColorStop(1, 'rgba(255,246,190,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(41, -24, 22, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function drawMoverObstacle(ob, sx) {
+  if (ob.mk === 'car') drawCarMover(ob, sx);
+  else if (ob.mk === 'ebike') drawEbikeMover(ob, sx);
+  else drawPedMover(ob, sx);
+}
 function drawDebrisObstacle(ob, sx) {
   const cx = sx + ob.w / 2, cy = ob.y + ob.h / 2;
   // 地面投影：空中飞物的影子更淡
@@ -3234,6 +3534,7 @@ function render() {
       else if (ob.type === 'cone') drawConeObstacle(ob, sx);
       else if (ob.type === 'sweeper') drawSweeperObstacle(ob, sx);
       else if (ob.type === 'debris') drawDebrisObstacle(ob, sx);
+      else if (ob.type === 'mover') drawMoverObstacle(ob, sx);
       else drawBannerObstacle(ob, sx);
     }
     for (const tk of tokens) {
@@ -3492,7 +3793,7 @@ window.__game = {
   get runTokens() { return runTokens; },
   get cityId() { return cityId; },
   get bird() { return { y: bird.y, vy: bird.vy, jumps: jumpsUsed, sliding }; },
-  get obstacles() { return obstacles.map(o => ({ id: o.id, x: o.x, y: o.y, air: !!o.air, dk: o.dk, type: o.type, w: o.w, passed: o.passed, smashed: !!o.smashed, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
+  get obstacles() { return obstacles.map(o => ({ id: o.id, x: o.x, y: o.y, air: !!o.air, dk: o.dk, type: o.type, mk: o.mk || '', dir: o.dir || 0, w: o.w, passed: o.passed, smashed: !!o.smashed, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
   get tokensLeft() { return tokens.filter(t => !t.got).length; },
   get speed() { return runSpeed; },
   get baseSpeed() { const t = TIERS[ride]; return t.speed + Math.min(t.gain, meters * t.rate); },
@@ -3552,6 +3853,16 @@ window.__game = {
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
   get debrisOn() { return !!weather.debris; },
+  get movers() { return obstacles.filter(o => o.type === 'mover').map(o => ({ x: +(o.x - scrollX).toFixed(1), mk: o.mk, dir: o.dir, vx: +o.vx.toFixed(1), passed: o.passed, w: o.w })); },
+  get moverChance() { return +moverChance().toFixed(3); },
+  debugMover(kind, dir = -1, dx = 420, speed = null) {
+    if (!MOVER_DEF[kind]) return -1;
+    const d = dir >= 0 ? 1 : -1;
+    const rg = MOVER_DEF[kind][d > 0 ? 'same' : 'opp'];
+    const v = speed != null ? speed : (rg[0] + rg[1]) / 2;
+    obstacles.push({ id: ++obSeq, x: scrollX + dx, type: 'mover', mk: kind, dir: d, w: MOVER_DEF[kind].w, h: MOVER_DEF[kind].h, passed: false, smashed: false, phased: false, seed: Math.random() * 10, vx: d > 0 ? v : -v, baseVx: v, minGap: 999 });
+    return obstacles.length - 1;
+  },
   get debrisList() { return obstacles.filter(o => o.type === 'debris').map(o => ({ x: +(o.x - scrollX).toFixed(1), dk: o.dk, air: o.air, vx: +o.vx.toFixed(1), passed: o.passed })); },
   debugDebris(kind, dx = 300) { const def = DEBRIS_MAP[kind]; if (!def) return -1; addDebris(def, scrollX + dx); return obstacles.length - 1; },
   setSlide(v) { keySlide = !!v; if (!v) { slideHeld = false; slideIds.clear(); } },
