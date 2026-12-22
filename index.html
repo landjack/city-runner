@@ -295,12 +295,18 @@ function ensureMusic() {
    城市 / 穿搭 / 地标
 ============================================================ */
 const SKINS = [
-  { name: '经典黄', body: '#ffd23f', wing: '#f2a51f', belly: '#fff1b0', cost: 0 },
+  { name: '经典款', body: '#ffd23f', wing: '#3a6fc4', belly: '#fff8e8', cost: 0,
+    girl: { body: '#ff8fa3', wing: '#5b7fd6', belly: '#fff0f3' } },
   { name: '木棉红', body: '#ff7d5c', wing: '#d9573b', belly: '#ffe0d0', cost: 30 },
   { name: '青柠绿', body: '#8fdc8a', wing: '#4fae66', belly: '#e9ffd9', cost: 80 },
   { name: '海盐蓝', body: '#74c9f5', wing: '#3f93cc', belly: '#e6f6ff', cost: 160 }
 ];
 const skinUnlocked = (i, tokens = store.tokens) => tokens >= SKINS[i].cost;
+/* 当前角色对应的配色：默认「经典款」下男孩是黄 T 恤 + 蓝裤，女孩是粉卫衣 + 蓝裙裤 */
+function outfitFor(charId, skinIdx) {
+  const sk = SKINS[skinIdx] || SKINS[0];
+  return charId === 'girl' && sk.girl ? Object.assign({}, sk, sk.girl) : sk;
+}
 
 /* 天气：晴天 / 大雾 / 暴雨(带闪电) / 小雨 / 台风 */
 const WEATHERS = [
@@ -1355,8 +1361,11 @@ function drawStreet() {
 /* ---------- 人物与座驾 ---------- */
 const OL = '#153c47';
 const SKIN_TONE = '#ffd8b8', SKIN_SHADE = '#f3b78f', SKIN_DEEP = '#df9a70';
-const HAIR = '#35495e', HAIR_HI = '#86a2bd';
-const GIRL_HAIR = '#4a3a59', GIRL_HAIR_HI = '#9a84b8';
+/* 角色外观：男孩 = 反戴红色棒球帽（B2）；女孩 = 紫黑高马尾 + 粉色蝴蝶结（G1） */
+const CHAR_LOOK = {
+  boy: { hair: 'cap', hairColor: '#5a3a28', hairHi: '#9c6a4a', cap: '#e8503f', capBrim: '#c43b2e', top: 'tee', stripes: true, pants: true, skirt: false },
+  girl: { hair: 'ponytail', hairColor: '#4a3a59', hairHi: '#9a84b8', ribbon: '#ff6b8a', top: 'hoodie', stripes: false, pants: true, skirt: true }
+};
 function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
   const r = clamp(((n >> 16) & 255) + amt, 0, 255) | 0, g = clamp(((n >> 8) & 255) + amt, 0, 255) | 0, b = clamp((n & 255) + amt, 0, 255) | 0;
@@ -1450,71 +1459,76 @@ function drawShoe(x, y, ang, accent) {
   ctx.restore();
 }
 function drawEye(ex, ey, r, k, girl, dir) {
-  const rx = r * 0.255 * k, ry = r * 0.34 * k;
-  // 眼白（细边，避免像眼镜框）
-  ctx.fillStyle = '#fffefb'; ctx.strokeStyle = 'rgba(21,60,71,.6)'; ctx.lineWidth = Math.max(0.9, r * 0.055);
+  const rx = r * 0.185 * k, ry = r * 0.238 * k;
+  ctx.fillStyle = '#fffefb'; ctx.strokeStyle = 'rgba(21,60,71,.58)';
+  ctx.lineWidth = Math.max(0.85, r * 0.05);
   ctx.beginPath(); ctx.ellipse(ex, ey, rx, ry, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  // 眼珠（上深下浅的琥珀渐变，更水灵）
+  // 眼珠（上深下浅琥珀渐变）
   const ig = ctx.createLinearGradient(0, ey - ry * 0.9, 0, ey + ry * 0.9);
   ig.addColorStop(0, girl ? '#4a2f28' : '#3c2a25');
   ig.addColorStop(1, girl ? '#b0745a' : '#8a5c44');
   ctx.fillStyle = ig;
-  ctx.beginPath(); ctx.ellipse(ex + rx * 0.1, ey + ry * 0.04, rx * 0.8, ry * 0.9, 0, 0, TAU); ctx.fill();
-  // 瞳孔
+  ctx.beginPath(); ctx.ellipse(ex + rx * 0.08, ey + ry * 0.04, rx * 0.74, ry * 0.86, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = '#1a1313';
-  ctx.beginPath(); ctx.ellipse(ex + rx * 0.12, ey + ry * 0.06, rx * 0.42, ry * 0.52, 0, 0, TAU); ctx.fill();
-  // 大高光 + 小高光（水汪汪）
+  ctx.beginPath(); ctx.ellipse(ex + rx * 0.1, ey + ry * 0.06, rx * 0.4, ry * 0.5, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.ellipse(ex + rx * 0.0, ey - ry * 0.36, rx * 0.36, ry * 0.28, -0.35, 0, TAU); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.9)';
-  ctx.beginPath(); ctx.arc(ex - rx * 0.28, ey + ry * 0.36, rx * 0.17, 0, TAU); ctx.fill();
-  // 上眼线（粗一点更萌）
-  ctx.strokeStyle = '#1f2b34'; ctx.lineWidth = Math.max(1.45, r * 0.125); ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.ellipse(ex, ey + ry * 0.02, rx * 1.03, ry * 1.02, 0, Math.PI * 1.06, Math.PI * 1.94); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(ex + rx * 0.0, ey - ry * 0.34, rx * 0.32, ry * 0.26, -0.35, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.88)';
+  ctx.beginPath(); ctx.arc(ex - rx * 0.26, ey + ry * 0.36, rx * 0.15, 0, TAU); ctx.fill();
+  ctx.strokeStyle = '#1f2b34'; ctx.lineWidth = Math.max(1.25, r * 0.1); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.ellipse(ex, ey + ry * 0.02, rx * 1.04, ry * 1.03, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
   // 外眼角小睫毛
-  ctx.lineWidth = Math.max(1.05, r * 0.09);
+  ctx.lineWidth = Math.max(1.0, r * 0.075);
   ctx.beginPath();
-  ctx.moveTo(ex + dir * rx * 0.98, ey - ry * 0.56); ctx.lineTo(ex + dir * rx * 1.32, ey - ry * 0.8);
+  ctx.moveTo(ex + dir * rx * 0.98, ey - ry * 0.5); ctx.lineTo(ex + dir * rx * 1.28, ey - ry * 0.7);
   ctx.stroke();
   if (girl) {
-    ctx.lineWidth = Math.max(1.0, r * 0.085);
     ctx.beginPath();
-    ctx.moveTo(ex + dir * rx * 0.84, ey - ry * 0.94); ctx.lineTo(ex + dir * rx * 1.16, ey - ry * 1.28);
-    ctx.moveTo(ex + dir * rx * 0.6, ey - ry * 1.12); ctx.lineTo(ex + dir * rx * 0.8, ey - ry * 1.46);
+    ctx.moveTo(ex + dir * rx * 0.8, ey - ry * 0.86); ctx.lineTo(ex + dir * rx * 1.06, ey - ry * 1.14);
     ctx.stroke();
   }
 }
+/* ---------- 蝴蝶结 ---------- */
+function drawBow(bx, by, s, color, lw, rot = 0) {
+  ctx.save(); ctx.translate(bx, by); ctx.rotate(rot);
+  ctx.fillStyle = color; ctx.strokeStyle = OL; ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.ellipse(-s * 0.5, -s * 0.04, s * 0.5, s * 0.33, -0.5, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(s * 0.48, -s * 0.18, s * 0.5, s * 0.33, 0.5, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffe16a'; ctx.beginPath(); ctx.arc(0, -s * 0.1, s * 0.25, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+/* ---------- 头：男孩＝反戴红色棒球帽；女孩＝紫黑高马尾 + 粉色蝴蝶结 ---------- */
 function drawHead(hx, hy, r, charId, outfit, sway = 0) {
-  const lw = Math.max(1.7, r * 0.21);
   const girl = charId === 'girl';
-  const hair = girl ? GIRL_HAIR : HAIR;
-  const hairHi = girl ? GIRL_HAIR_HI : HAIR_HI;
+  const look = CHAR_LOOK[girl ? 'girl' : 'boy'];
+  const lw = Math.max(1.65, r * 0.205);
   const hs = sway * r * 0.07;
+  const hc = look.hairColor, hi = look.hairHi;
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 
-  // 后发 / 马尾
+  // 后发
+  ctx.fillStyle = hc; ctx.strokeStyle = OL; ctx.lineWidth = lw;
   if (girl) {
-    ctx.fillStyle = hair; ctx.strokeStyle = OL; ctx.lineWidth = lw;
+    // 高马尾：从头顶后方向后上方甩出，再垂到肩后
     ctx.beginPath();
-    ctx.moveTo(hx - r * 0.35, hy - r * 0.95);
-    ctx.bezierCurveTo(hx - r * 1.25, hy - r * 1.34, hx - r * 2.05, hy - r * 0.74 + hs, hx - r * 2.0, hy + r * 0.15 + hs);
-    ctx.bezierCurveTo(hx - r * 1.96, hy + r * 0.64 + hs, hx - r * 1.64, hy + r * 1.0 + hs, hx - r * 1.38, hy + r * 1.14 + hs * 0.6);
-    ctx.bezierCurveTo(hx - r * 1.3, hy + r * 0.62 + hs, hx - r * 1.16, hy + r * 0.3, hx - r * 0.98, hy + r * 0.02);
-    ctx.bezierCurveTo(hx - r * 0.86, hy - r * 0.34, hx - r * 0.68, hy - r * 0.62, hx - r * 0.35, hy - r * 0.95);
+    ctx.moveTo(hx - r * 0.3, hy - r * 0.92);
+    ctx.bezierCurveTo(hx - r * 1.3, hy - r * 1.52, hx - r * 2.36, hy - r * 1.08 + hs, hx - r * 2.28, hy - r * 0.3 + hs);
+    ctx.bezierCurveTo(hx - r * 2.2, hy + r * 0.22 + hs, hx - r * 1.86, hy + r * 0.6 + hs, hx - r * 1.54, hy + r * 0.76 + hs * 0.6);
+    ctx.bezierCurveTo(hx - r * 1.5, hy + r * 0.3 + hs, hx - r * 1.22, hy + r * 0.0, hx - r * 0.96, hy - r * 0.06);
+    ctx.bezierCurveTo(hx - r * 0.8, hy - r * 0.36, hx - r * 0.6, hy - r * 0.66, hx - r * 0.3, hy - r * 0.92);
     ctx.closePath(); ctx.fill(); ctx.stroke();
     // 马尾高光
-    ctx.strokeStyle = hairHi; ctx.lineWidth = Math.max(1.0, r * 0.11);
-    ctx.beginPath();
-    ctx.moveTo(hx - r * 0.92, hy - r * 0.84);
-    ctx.quadraticCurveTo(hx - r * 1.56, hy - r * 0.74 + hs * 0.4, hx - r * 1.7, hy - r * 0.18 + hs);
-    ctx.stroke();
-    // 后脑头发底
-    ctx.fillStyle = hair; ctx.strokeStyle = OL; ctx.lineWidth = lw;
+    ctx.strokeStyle = hi; ctx.lineWidth = Math.max(1.0, r * 0.11); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(hx - r * 0.9, hy - r * 0.96);
+    ctx.quadraticCurveTo(hx - r * 1.5, hy - r * 1.1 + hs * 0.4, hx - r * 1.86, hy - r * 0.64 + hs); ctx.stroke();
+    // 后脑
+    ctx.fillStyle = hc; ctx.strokeStyle = OL; ctx.lineWidth = lw;
     ctx.beginPath(); ctx.ellipse(hx - r * 0.1, hy - r * 0.12, r * 1.08, r * 1.1, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    // 蝴蝶结（扎在马尾根部）
+    drawBow(hx - r * 0.82, hy - r * 0.8 + hs * 0.25, r * 0.62, look.ribbon || '#ff6b8a', lw * 0.8, -0.1);
   } else {
-    ctx.fillStyle = hair; ctx.strokeStyle = OL; ctx.lineWidth = lw;
-    ctx.beginPath(); ctx.ellipse(hx - r * 0.06, hy - r * 0.14, r * 1.06, r * 1.08, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(hx - r * 0.06, hy - r * 0.14, r * 1.05, r * 1.07, 0, 0, TAU); ctx.fill(); ctx.stroke();
   }
 
   // 耳朵
@@ -1527,141 +1541,140 @@ function drawHead(hx, hy, r, charId, outfit, sway = 0) {
   const faceGrad = ctx.createRadialGradient(hx + r * 0.25, hy - r * 0.2, r * 0.15, hx, hy, r * 1.05);
   faceGrad.addColorStop(0, '#ffecd8'); faceGrad.addColorStop(0.55, SKIN_TONE); faceGrad.addColorStop(1, '#f8c6a0');
   ctx.fillStyle = faceGrad; ctx.strokeStyle = OL; ctx.lineWidth = lw;
-  ctx.beginPath(); ctx.ellipse(hx, hy, r * 1.03, r * 1.0, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(hx, hy, r * 1.02, r * 1.0, 0, 0, TAU); ctx.fill(); ctx.stroke();
 
   // 腮红
-  ctx.fillStyle = girl ? 'rgba(255,118,140,.56)' : 'rgba(255,128,108,.42)';
-  ctx.beginPath(); ctx.ellipse(hx + r * 0.64, hy + r * 0.43, r * 0.28, r * 0.17, 0.1, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(hx - r * 0.22, hy + r * 0.46, r * 0.24, r * 0.15, -0.05, 0, TAU); ctx.fill();
-  // 腮红小光泽
-  ctx.fillStyle = 'rgba(255,255,255,.42)';
-  ctx.beginPath(); ctx.ellipse(hx + r * 0.58, hy + r * 0.37, r * 0.1, r * 0.05, 0.15, 0, TAU); ctx.fill();
+  ctx.fillStyle = girl ? 'rgba(255,118,140,.52)' : 'rgba(255,128,108,.4)';
+  ctx.beginPath(); ctx.ellipse(hx + r * 0.62, hy + r * 0.42, r * 0.25, r * 0.15, 0.1, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(hx - r * 0.24, hy + r * 0.44, r * 0.22, r * 0.14, -0.05, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.4)';
+  ctx.beginPath(); ctx.ellipse(hx + r * 0.56, hy + r * 0.36, r * 0.09, r * 0.045, 0.15, 0, TAU); ctx.fill();
 
-  // 眼睛
+  // 眼睛（小一号，不再占满脸）
   const eyeY = hy + r * 0.1;
-  drawEye(hx - r * 0.13, eyeY, r, 0.94, girl, -1);
-  drawEye(hx + r * 0.47, eyeY, r, 1.08, girl, 1);
+  drawEye(hx - r * 0.12, eyeY, r, 0.94, girl, -1);
+  drawEye(hx + r * 0.45, eyeY, r, 1.06, girl, 1);
 
   // 眉毛
   ctx.strokeStyle = '#4c3630'; ctx.lineCap = 'round';
-  ctx.lineWidth = Math.max(1.1, r * (girl ? 0.08 : 0.1));
+  ctx.lineWidth = Math.max(1.05, r * (girl ? 0.075 : 0.095));
   ctx.beginPath();
-  ctx.moveTo(hx + r * 0.24, eyeY - r * 0.54); ctx.quadraticCurveTo(hx + r * 0.48, eyeY - r * 0.66, hx + r * 0.72, eyeY - r * 0.52);
+  ctx.moveTo(hx + r * 0.26, eyeY - r * 0.42); ctx.quadraticCurveTo(hx + r * 0.47, eyeY - r * 0.52, hx + r * 0.68, eyeY - r * 0.4);
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(hx - r * 0.38, eyeY - r * 0.52); ctx.quadraticCurveTo(hx - r * 0.2, eyeY - r * 0.62, hx - r * 0.02, eyeY - r * 0.5);
+  ctx.moveTo(hx - r * 0.36, eyeY - r * 0.4); ctx.quadraticCurveTo(hx - r * 0.2, eyeY - r * 0.48, hx - r * 0.02, eyeY - r * 0.38);
   ctx.stroke();
 
   // 鼻子
   ctx.strokeStyle = '#d38f6c'; ctx.lineWidth = Math.max(1.0, r * 0.075);
-  ctx.beginPath(); ctx.moveTo(hx + r * 0.76, hy + r * 0.24); ctx.quadraticCurveTo(hx + r * 0.83, hy + r * 0.32, hx + r * 0.72, hy + r * 0.34); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx + r * 0.74, hy + r * 0.24); ctx.quadraticCurveTo(hx + r * 0.81, hy + r * 0.32, hx + r * 0.7, hy + r * 0.34); ctx.stroke();
 
   // 嘴（开心的小张口）
   const mx = hx + r * 0.42, my = hy + r * 0.52;
   ctx.fillStyle = '#a34a3e';
   ctx.beginPath();
-  ctx.moveTo(mx - r * 0.19, my - r * 0.02);
-  ctx.quadraticCurveTo(mx, my + r * 0.05, mx + r * 0.2, my - r * 0.03);
-  ctx.quadraticCurveTo(mx + r * 0.15, my + r * 0.22, mx - r * 0.02, my + r * 0.21);
-  ctx.quadraticCurveTo(mx - r * 0.15, my + r * 0.17, mx - r * 0.19, my - r * 0.02);
+  ctx.moveTo(mx - r * 0.18, my - r * 0.02);
+  ctx.quadraticCurveTo(mx, my + r * 0.05, mx + r * 0.19, my - r * 0.03);
+  ctx.quadraticCurveTo(mx + r * 0.14, my + r * 0.21, mx - r * 0.02, my + r * 0.2);
+  ctx.quadraticCurveTo(mx - r * 0.14, my + r * 0.16, mx - r * 0.18, my - r * 0.02);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(255,146,136,.92)';
-  ctx.beginPath(); ctx.ellipse(mx + r * 0.005, my + r * 0.145, r * 0.09, r * 0.055, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(mx + r * 0.005, my + r * 0.14, r * 0.085, r * 0.052, 0, 0, TAU); ctx.fill();
 
-  // 刘海 / 前发
+  // 前发 / 帽子
   if (girl) {
-    // 右侧鬓发
-    ctx.fillStyle = hair; ctx.strokeStyle = OL; ctx.lineWidth = lw;
+    ctx.fillStyle = hc; ctx.strokeStyle = OL; ctx.lineWidth = lw;
     ctx.beginPath();
-    ctx.moveTo(hx + r * 0.98, hy - r * 0.22);
-    ctx.quadraticCurveTo(hx + r * 1.14, hy + r * 0.26, hx + r * 0.9, hy + r * 0.74);
-    ctx.quadraticCurveTo(hx + r * 0.95, hy + r * 0.26, hx + r * 0.84, hy - r * 0.12);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // 头顶 + 空气刘海
-    ctx.beginPath();
-    ctx.moveTo(hx - r * 1.04, hy + r * 0.26);
-    ctx.bezierCurveTo(hx - r * 1.2, hy - r * 0.58, hx - r * 0.82, hy - r * 1.24, hx - r * 0.04, hy - r * 1.28);
-    ctx.bezierCurveTo(hx + r * 0.68, hy - r * 1.32, hx + r * 1.18, hy - r * 0.84, hx + r * 1.08, hy - r * 0.14);
-    ctx.bezierCurveTo(hx + r * 0.96, hy - r * 0.42, hx + r * 0.78, hy - r * 0.48, hx + r * 0.6, hy - r * 0.22);
-    ctx.bezierCurveTo(hx + r * 0.58, hy - r * 0.5, hx + r * 0.36, hy - r * 0.56, hx + r * 0.22, hy - r * 0.18);
-    ctx.bezierCurveTo(hx + r * 0.14, hy - r * 0.52, hx - r * 0.12, hy - r * 0.58, hx - r * 0.26, hy - r * 0.2);
-    ctx.bezierCurveTo(hx - r * 0.34, hy - r * 0.5, hx - r * 0.66, hy - r * 0.52, hx - r * 0.86, hy - r * 0.24);
+    ctx.moveTo(hx - r * 1.04, hy + r * 0.24);
+    ctx.bezierCurveTo(hx - r * 1.18, hy - r * 0.58, hx - r * 0.82, hy - r * 1.22, hx - r * 0.04, hy - r * 1.26);
+    ctx.bezierCurveTo(hx + r * 0.68, hy - r * 1.28, hx + r * 1.14, hy - r * 0.84, hx + r * 1.06, hy - r * 0.14);
+    ctx.bezierCurveTo(hx + r * 0.94, hy - r * 0.42, hx + r * 0.76, hy - r * 0.48, hx + r * 0.58, hy - r * 0.22);
+    ctx.bezierCurveTo(hx + r * 0.56, hy - r * 0.5, hx + r * 0.34, hy - r * 0.56, hx + r * 0.2, hy - r * 0.18);
+    ctx.bezierCurveTo(hx + r * 0.12, hy - r * 0.5, hx - r * 0.12, hy - r * 0.56, hx - r * 0.26, hy - r * 0.2);
+    ctx.bezierCurveTo(hx - r * 0.34, hy - r * 0.5, hx - r * 0.66, hy - r * 0.5, hx - r * 0.86, hy - r * 0.24);
     ctx.lineTo(hx - r * 0.94, hy + r * 0.22);
-    ctx.bezierCurveTo(hx - r * 1.02, hy + r * 0.52, hx - r * 1.0, hy + r * 0.7, hx - r * 0.86, hy + r * 0.82);
-    ctx.bezierCurveTo(hx - r * 0.82, hy + r * 0.5, hx - r * 0.86, hy + r * 0.2, hx - r * 1.04, hy + r * 0.26);
+    ctx.bezierCurveTo(hx - r * 1.02, hy + r * 0.5, hx - r * 1.0, hy + r * 0.68, hx - r * 0.84, hy + r * 0.8);
+    ctx.bezierCurveTo(hx - r * 0.8, hy + r * 0.48, hx - r * 0.84, hy + r * 0.2, hx - r * 1.04, hy + r * 0.24);
     ctx.closePath(); ctx.fill(); ctx.stroke();
     // 发丝高光
-    ctx.strokeStyle = hairHi; ctx.lineWidth = Math.max(1.0, r * 0.115);
-    ctx.beginPath(); ctx.moveTo(hx - r * 0.72, hy - r * 0.78); ctx.quadraticCurveTo(hx - r * 0.34, hy - r * 1.04, hx + r * 0.04, hy - r * 1.02); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(hx + r * 0.22, hy - r * 0.98); ctx.quadraticCurveTo(hx + r * 0.48, hy - r * 0.92, hx + r * 0.68, hy - r * 0.72); ctx.stroke();
-    // 蝴蝶结（扎在马尾根部）
-    const bx = hx - r * 0.78, by = hy - r * 0.82 + hs * 0.25;
-    ctx.fillStyle = '#ff7d92'; ctx.strokeStyle = OL; ctx.lineWidth = lw * 0.82;
-    ctx.beginPath(); ctx.ellipse(bx - r * 0.32, by - r * 0.05, r * 0.32, r * 0.21, -0.55, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(bx + r * 0.3, by - r * 0.16, r * 0.32, r * 0.21, 0.55, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffe16a'; ctx.beginPath(); ctx.arc(bx, by - r * 0.1, r * 0.16, 0, TAU); ctx.fill(); ctx.stroke();
-  } else {
-    // 男孩：蓬松的侧分短发
-    ctx.fillStyle = hair; ctx.strokeStyle = OL; ctx.lineWidth = lw;
+    ctx.strokeStyle = hi; ctx.lineWidth = Math.max(1, r * 0.11);
+    ctx.beginPath(); ctx.moveTo(hx - r * 0.7, hy - r * 0.76); ctx.quadraticCurveTo(hx - r * 0.34, hy - r * 1.02, hx + r * 0.04, hy - r * 1.0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(hx + r * 0.22, hy - r * 0.96); ctx.quadraticCurveTo(hx + r * 0.48, hy - r * 0.9, hx + r * 0.66, hy - r * 0.7); ctx.stroke();
+    // 右侧鬓发
+    ctx.fillStyle = hc; ctx.strokeStyle = OL; ctx.lineWidth = lw;
     ctx.beginPath();
-    ctx.moveTo(hx - r * 1.04, hy + r * 0.06);
-    ctx.bezierCurveTo(hx - r * 1.16, hy - r * 0.62, hx - r * 0.74, hy - r * 1.24, hx - r * 0.08, hy - r * 1.28);
-    ctx.bezierCurveTo(hx + r * 0.62, hy - r * 1.32, hx + r * 1.14, hy - r * 0.88, hx + r * 1.05, hy - r * 0.14);
-    ctx.bezierCurveTo(hx + r * 0.94, hy - r * 0.4, hx + r * 0.74, hy - r * 0.5, hx + r * 0.54, hy - r * 0.26);
-    ctx.bezierCurveTo(hx + r * 0.42, hy - r * 0.12, hx + r * 0.24, hy - r * 0.14, hx + r * 0.12, hy - r * 0.36);
-    ctx.bezierCurveTo(hx - r * 0.04, hy - r * 0.1, hx - r * 0.34, hy - r * 0.08, hx - r * 0.48, hy - r * 0.34);
-    ctx.bezierCurveTo(hx - r * 0.64, hy - r * 0.2, hx - r * 0.86, hy - r * 0.2, hx - r * 1.04, hy + r * 0.06);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // 发丝高光
-    ctx.strokeStyle = hairHi; ctx.lineWidth = Math.max(1.0, r * 0.12);
-    ctx.beginPath(); ctx.moveTo(hx - r * 0.72, hy - r * 0.8); ctx.quadraticCurveTo(hx - r * 0.36, hy - r * 1.06, hx + r * 0.04, hy - r * 1.04); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(hx + r * 0.22, hy - r * 1.0); ctx.quadraticCurveTo(hx + r * 0.5, hy - r * 0.94, hx + r * 0.7, hy - r * 0.72); ctx.stroke();
-    // 头顶小呆毛
-    ctx.fillStyle = hair; ctx.strokeStyle = OL; ctx.lineWidth = lw * 0.85;
-    ctx.beginPath();
-    ctx.moveTo(hx - r * 0.18, hy - r * 1.2);
-    ctx.bezierCurveTo(hx - r * 0.34, hy - r * 1.55, hx + r * 0.04, hy - r * 1.8, hx + r * 0.44, hy - r * 1.66);
-    ctx.bezierCurveTo(hx + r * 0.18, hy - r * 1.58, hx + r * 0.05, hy - r * 1.4, hx + r * 0.07, hy - r * 1.18);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
-  // 发丝亮泽
-  ctx.fillStyle = girl ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.2)';
-  ctx.beginPath(); ctx.ellipse(hx - r * 0.42, hy - r * 0.94, r * 0.3, r * 0.11, -0.5, 0, TAU); ctx.fill();
-  if (girl) {
-    // 小星星发卡
-    const px = hx + r * 0.84, py = hy - r * 0.58;
-    ctx.fillStyle = '#ffe16a'; ctx.strokeStyle = OL; ctx.lineWidth = lw * 0.7;
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = -Math.PI / 2 + i * Math.PI / 4, rad = i % 2 ? r * 0.125 : r * 0.28;
-      const X = px + Math.cos(a) * rad, Y = py + Math.sin(a) * rad;
-      if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
-    }
+    ctx.moveTo(hx + r * 0.98, hy - r * 0.2);
+    ctx.quadraticCurveTo(hx + r * 1.12, hy + r * 0.26, hx + r * 0.88, hy + r * 0.72);
+    ctx.quadraticCurveTo(hx + r * 0.94, hy + r * 0.26, hx + r * 0.84, hy - r * 0.12);
     ctx.closePath(); ctx.fill(); ctx.stroke();
   } else {
-    // 小雀斑
-    ctx.fillStyle = 'rgba(190,112,80,.5)';
-    for (const [fx, fy, fr] of [[-0.06, 0.37, 0.04], [0.08, 0.42, 0.044], [0.22, 0.37, 0.038]]) {
-      ctx.beginPath(); ctx.arc(hx + r * fx, hy + r * fy, r * fr, 0, TAU); ctx.fill();
-    }
+    // 男孩：反戴棒球帽
+    // 鬓角
+    ctx.fillStyle = hc; ctx.strokeStyle = OL; ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(hx + r * 0.86, hy - r * 0.16);
+    ctx.quadraticCurveTo(hx + r * 0.94, hy + r * 0.1, hx + r * 0.76, hy + r * 0.2);
+    ctx.quadraticCurveTo(hx + r * 0.86, hy + r * 0.0, hx + r * 0.8, hy - r * 0.2);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // 帽檐（反戴朝后）
+    ctx.fillStyle = look.capBrim || '#c43b2e';
+    ctx.beginPath();
+    ctx.moveTo(hx - r * 0.56, hy - r * 0.64);
+    ctx.quadraticCurveTo(hx - r * 1.66, hy - r * 0.94, hx - r * 1.84, hy - r * 0.5);
+    ctx.quadraticCurveTo(hx - r * 1.66, hy - r * 0.26, hx - r * 0.58, hy - r * 0.24);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // 帽身
+    ctx.fillStyle = look.cap || '#e8503f';
+    ctx.beginPath();
+    ctx.moveTo(hx - r * 1.02, hy - r * 0.36);
+    ctx.bezierCurveTo(hx - r * 1.14, hy - r * 1.1, hx - r * 0.58, hy - r * 1.5, hx + r * 0.02, hy - r * 1.5);
+    ctx.bezierCurveTo(hx + r * 0.66, hy - r * 1.5, hx + r * 1.12, hy - r * 1.08, hx + r * 1.04, hy - r * 0.32);
+    ctx.quadraticCurveTo(hx + r * 0.55, hy - r * 0.56, hx + r * 0.12, hy - r * 0.5);
+    ctx.quadraticCurveTo(hx - r * 0.5, hy - r * 0.46, hx - r * 1.02, hy - r * 0.36);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // 帽缝
+    ctx.strokeStyle = 'rgba(21,60,71,.42)'; ctx.lineWidth = Math.max(1, r * 0.065);
+    ctx.beginPath(); ctx.moveTo(hx + r * 0.02, hy - r * 1.46); ctx.quadraticCurveTo(hx + r * 0.12, hy - r * 0.96, hx + r * 0.06, hy - r * 0.52); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(hx - r * 0.52, hy - r * 1.3); ctx.quadraticCurveTo(hx - r * 0.58, hy - r * 0.86, hx - r * 0.52, hy - r * 0.44); ctx.stroke();
+    // 帽顶扣
+    ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = OL; ctx.lineWidth = Math.max(1.3, r * 0.1);
+    ctx.beginPath(); ctx.arc(hx + r * 0.02, hy - r * 1.48, r * 0.12, 0, TAU); ctx.fill(); ctx.stroke();
+    // 额前小撮刘海
+    ctx.fillStyle = hc; ctx.strokeStyle = OL; ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(hx + r * 0.32, hy - r * 0.52);
+    ctx.quadraticCurveTo(hx + r * 0.48, hy - r * 0.34, hx + r * 0.38, hy - r * 0.18);
+    ctx.quadraticCurveTo(hx + r * 0.36, hy - r * 0.36, hx + r * 0.2, hy - r * 0.5);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.24)';
+    ctx.beginPath(); ctx.ellipse(hx - r * 0.4, hy - r * 1.12, r * 0.32, r * 0.11, -0.55, 0, TAU); ctx.fill();
   }
   ctx.restore();
 }
 
-
 /* ---------- 四肢 IK ---------- */
-function drawLegIK(hipX, hipY, footX, footY, skin, sock, accent, far = false, dir = -1, ang = 0, l1 = 14.2, l2 = 14.8) {
+function drawLegIK(hipX, hipY, footX, footY, skin, sock, accent, far = false, dir = -1, ang = 0, l1 = 14.2, l2 = 14.8, pants = null, pantsCuff = null) {
   let dx = footX - hipX, dy = footY - hipY, d = Math.hypot(dx, dy) || 0.001;
   const maxD = l1 + l2 - 0.25;
   if (d > maxD) { footX = hipX + dx / d * maxD; footY = hipY + dy / d * maxD; dx = footX - hipX; dy = footY - hipY; d = maxD; }
   const minD = Math.abs(l1 - l2) + 2.5;
   if (d < minD) { footX = hipX + dx / d * minD; footY = hipY + dy / d * minD; }
   const [kx, ky] = ik2(hipX, hipY, footX, footY, l1, l2, dir);
-  limb([[hipX, hipY], [kx, ky], [footX, footY]], skin, 5.4);
-  // 袜子
-  const t = 0.72;
-  const sx0 = kx + (footX - kx) * t, sy0 = ky + (footY - ky) * t;
-  limb([[sx0, sy0], [footX, footY]], sock, 5.6);
+  if (pants) {
+    // 长裤 / 打底裤：整条腿包到脚踝，只露一小截袜子和鞋
+    const ax = kx + (footX - kx) * 0.9, ay = ky + (footY - ky) * 0.9;
+    limb([[hipX, hipY], [kx, ky], [ax, ay]], pants, 6.2);
+    if (pantsCuff) {
+      const c0x = kx + (footX - kx) * 0.74, c0y = ky + (footY - ky) * 0.74;
+      limb([[c0x, c0y], [ax, ay]], pantsCuff, 6.3);
+    }
+    limb([[ax, ay], [footX, footY]], sock, 5.3);
+  } else {
+    limb([[hipX, hipY], [kx, ky], [footX, footY]], skin, 5.4);
+    const t = 0.76;
+    const sx0 = kx + (footX - kx) * t, sy0 = ky + (footY - ky) * t;
+    limb([[sx0, sy0], [footX, footY]], sock, 5.6);
+  }
   drawShoe(footX, footY, ang, accent);
 }
 function drawArmIK(shX, shY, handX, handY, sleeve, cuff, skin, far = false) {
@@ -1682,13 +1695,18 @@ function drawArmIK(shX, shY, handX, handY, sleeve, cuff, skin, far = false) {
   ctx.fillStyle = skin; ctx.strokeStyle = OL; ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.arc(handX, handY, 2.9, 0, TAU); ctx.fill(); ctx.stroke();
 }
-
 /* ---------- 滑板姿态：巡航 / 空中 / 压低滑行 / 摔倒 ---------- */
 function drawSkateHero(feetX, feetY, pose, phase, charId, outfit, spin) {
   const girl = charId === 'girl';
+  const look = CHAR_LOOK[girl ? 'girl' : 'boy'];
   const shirt = outfit.body, trim = outfit.wing;
   const farSkin = '#e9ab83', farShirt = shade(shirt, -20);
   const duck = pose === 'slide', air = pose === 'air', dead = pose === 'dead';
+  // 长裤 / 打底裤配色：男孩蓝色束脚长裤，女孩裙下蓝色打底长裤
+  const pantsNear = look.pants ? (girl ? shade(trim, -14) : trim) : null;
+  const pantsFarC = look.pants ? (girl ? shade(trim, -30) : shade(trim, -18)) : null;
+  const cuffNear = look.pants && !girl ? shade(trim, 48) : null;
+  const cuffFar = look.pants && !girl ? shade(trim, 26) : null;
   // 地面影子（空中不画）
   if (!air) {
     ctx.save(); ctx.fillStyle = 'rgba(10,30,30,.2)';
@@ -1712,7 +1730,7 @@ function drawSkateHero(feetX, feetY, pose, phase, charId, outfit, spin) {
     const bounce = Math.sin(phase * 1.4) * 0.6;
     hipX = -6.5; hipY = -21.0 + bounce;
     shX = 1.2; shY = -29.0 + bounce;
-    headX = 8.8; headY = -33.0 + bounce; headR = 10.4;
+    headX = 8.6; headY = -32.8 + bounce; headR = 9.4;
     headSway = 0.25 + Math.sin(phase * 0.9) * 0.35;
     footF = { x: 4.2, y: -11.1 }; footB = { x: -11.0, y: -11.1 };
     angF = -0.04; angB = -0.08;
@@ -1723,7 +1741,7 @@ function drawSkateHero(feetX, feetY, pose, phase, charId, outfit, spin) {
     const w = Math.sin(phase * 0.9) * 1.2;
     hipX = -4.8; hipY = -26.2;
     shX = 1.6; shY = -37.4;
-    headX = 8.4; headY = -43.6; headR = 10.7;
+    headX = 8.2; headY = -43.3; headR = 9.7;
     headSway = 0.2 + Math.sin(phase * 0.8) * 0.3;
     footF = { x: 5.2, y: -11.6 }; footB = { x: -10.8, y: -11.6 };
     angF = 0.06; angB = -0.1;
@@ -1734,7 +1752,7 @@ function drawSkateHero(feetX, feetY, pose, phase, charId, outfit, spin) {
     const bounce = dead ? 0 : Math.sin(phase * 1.5) * 1.0;
     hipX = -3.6; hipY = -29.6 + bounce * 0.45;
     shX = 2.0; shY = -43.6 + bounce * 0.75;
-    headX = 7.9; headY = -49.2 + bounce * 0.9; headR = 11.0;
+    headX = 7.7; headY = -48.8 + bounce * 0.9; headR = 10.0;
     headSway = 0.34 + Math.sin(phase * 0.9) * 0.3;
     footF = { x: 6.2, y: -11.3 }; footB = { x: -10.4, y: -11.3 };
     angF = 0.02; angB = -0.06;
@@ -1745,25 +1763,14 @@ function drawSkateHero(feetX, feetY, pose, phase, charId, outfit, spin) {
 
   // 远侧手臂向后伸保持平衡
   drawArmIK(shX - 0.6, shY + 1.0, handBack.x, handBack.y, farShirt, shade(trim, -16), farSkin, true);
-  // 远侧腿（后脚）
-  drawLegIK(hipX + 0.8, hipY, footB.x, footB.y, farSkin, '#ece4d2', shade(trim, -16), true, 1, angB, 14.2, 13.6);
-  // 连帽衫躯干
-  riderTorso(hipX, hipY, shX, shY, outfit);
-  // 女生短裙（画在躯干之上，轮廓更清楚）
-  if (girl) {
-    ctx.save(); ctx.translate(hipX, hipY); ctx.rotate(duck ? 0.42 : 0.3);
-    ctx.fillStyle = trim; ctx.strokeStyle = OL; ctx.lineWidth = 2.2; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.moveTo(-7.8, -3.2); ctx.lineTo(7.8, -3.2);
-    ctx.quadraticCurveTo(10.4, 2.2, 10.8, 6.4); ctx.quadraticCurveTo(0, 8.2, -10.8, 6.2); ctx.quadraticCurveTo(-9.8, 1.6, -7.8, -3.2); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(21,60,71,.28)'; ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.moveTo(-2.6, -1.2); ctx.lineTo(-3.8, 6.8); ctx.moveTo(2.8, -1.2); ctx.lineTo(4.0, 6.8); ctx.stroke();
-    ctx.restore();
-  }
+  // 远侧腿（后脚）：膝盖朝前，穿长裤
+  drawLegIK(hipX + 0.8, hipY, footB.x, footB.y, farSkin, '#ece4d2', shade(trim, -16), true, -1, angB, 14.2, 13.6, pantsFarC, cuffFar);
+  // 躯干（男孩条纹 T 恤 / 女孩连帽卫衣，女孩下摆画百褶裙）
+  riderTorso(hipX, hipY, shX, shY, charId, outfit);
   // 近侧手臂（先画，避免袖子压住脸）
   drawArmIK(shX + 0.8, shY + 1.0, handFront.x, handFront.y, shirt, trim, SKIN_TONE, false);
-  // 近侧腿（前脚）
-  drawLegIK(hipX - 0.8, hipY, footF.x, footF.y, SKIN_TONE, '#fffdf4', trim, false, -1, angF, 14.2, 13.6);
+  // 近侧腿（前脚）：长裤包到脚踝
+  drawLegIK(hipX - 0.8, hipY, footF.x, footF.y, SKIN_TONE, '#fffdf4', trim, false, -1, angF, 14.2, 13.6, pantsNear, cuffNear);
   // 头（压低身子向前看）
   drawHead(headX, headY, headR, charId, outfit, headSway);
   ctx.restore();
@@ -1818,44 +1825,72 @@ function bikeParts(spin) {
   ctx.stroke();
   drawCrank(2, -14.5, spin * 1.05);
 }
-function riderLeg(hipX, hipY, footX, footY, shorts, accent, far = false) {
-  const skin = far ? '#e9ab83' : SKIN_TONE;
+function riderLeg(hipX, hipY, footX, footY, pants, accent, far = false) {
   const sock = far ? '#ece4d2' : '#fffdf4';
   const l1 = 14, l2 = 14.5, maxD = 27.6;
   let dx = footX - hipX, dy = footY - hipY, d = Math.hypot(dx, dy) || 0.001;
   if (d > maxD) { footX = hipX + dx / d * maxD; footY = hipY + dy / d * maxD; }
   const [kx, ky] = ik2(hipX, hipY, footX, footY, l1, l2, -1);
-  // 大腿：短裤颜色，只画到大腿中段，再接肤色
-  const tx = hipX + (kx - hipX) * 0.62, ty = hipY + (ky - hipY) * 0.62;
-  limb([[hipX, hipY], [tx, ty]], shorts, 6.0);
-  limb([[tx, ty], [kx, ky]], skin, 5.4);
-  limb([[kx, ky], [footX, footY]], skin, 5.2);
-  const t = 0.7, sx0 = kx + (footX - kx) * t, sy0 = ky + (footY - ky) * t;
-  limb([[sx0, sy0], [footX, footY]], sock, 5.5);
+  // 长裤：整条腿包到脚踝，只露一小截袜子 + 鞋
+  const ax = kx + (footX - kx) * 0.9, ay = ky + (footY - ky) * 0.9;
+  limb([[hipX, hipY], [kx, ky], [ax, ay]], pants, 6.2);
+  limb([[ax, ay], [footX, footY]], sock, 5.3);
   drawShoe(footX + 1, footY, 0.12, accent);
 }
 function riderArm(shX, shY, handX, handY, sleeve, cuff, far = false) {
   drawArmIK(shX, shY, handX, handY, sleeve, cuff, far ? '#e9ab83' : SKIN_TONE, far);
 }
-function riderTorso(hipX, hipY, shX, shY, outfit) {
+function riderTorso(hipX, hipY, shX, shY, charId, outfit) {
+  const girl = charId === 'girl';
+  const look = CHAR_LOOK[girl ? 'girl' : 'boy'];
   const dx = shX - hipX, dy = shY - hipY, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
   const bx = uy, by = -ux; // 背部方向
+  const ang = Math.atan2(uy, ux) + Math.PI / 2;
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  // 帽子堆在颈后
-  ctx.fillStyle = outfit.wing; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.ellipse(shX - ux * 2.2 + bx * 4.6, shY - uy * 2.2 + by * 4.6, 4.8, 3.6, Math.atan2(uy, ux) + Math.PI / 2, 0, TAU);
-  ctx.fill(); ctx.stroke();
-  // 臀部 / 短裤
-  ctx.fillStyle = outfit.wing; ctx.strokeStyle = OL; ctx.lineWidth = 2.3;
-  ctx.beginPath(); ctx.ellipse(hipX + 0.8, hipY + 0.6, 9, 6.6, 0.15, 0, TAU); ctx.fill(); ctx.stroke();
+  if (look.top === 'hoodie') {
+    // 帽子堆在颈后（和卫衣同色系，略深一点）
+    ctx.fillStyle = shade(outfit.body, -16); ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(shX - ux * 2.2 + bx * 4.6, shY - uy * 2.2 + by * 4.6, 4.8, 3.6, ang, 0, TAU);
+    ctx.fill(); ctx.stroke();
+  }
+  // 臀部：男孩直接是裤子，女孩用百褶裙盖住
+  if (!look.skirt) {
+    ctx.fillStyle = outfit.wing; ctx.strokeStyle = OL; ctx.lineWidth = 2.3;
+    ctx.beginPath(); ctx.ellipse(hipX + 0.8, hipY + 0.6, 9, 6.6, 0.15, 0, TAU); ctx.fill(); ctx.stroke();
+  }
   // 上衣
   limb([[hipX, hipY], [shX, shY]], outfit.body, 12.4);
-  // 胸口奶油色小标
-  ctx.save(); ctx.translate(shX - ux * 2.2, shY - uy * 2.2); ctx.rotate(Math.atan2(uy, ux) + Math.PI / 2);
-  ctx.fillStyle = outfit.belly; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
-  ctx.beginPath(); ctx.ellipse(0, 0, 4.2, 2.3, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.restore();
+  if (look.skirt) {
+    // 女孩百褶裙（画在躯干之上）
+    ctx.save(); ctx.translate(hipX, hipY); ctx.rotate(0.3);
+    ctx.fillStyle = outfit.wing; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(-7.8, -3.2); ctx.lineTo(7.8, -3.2);
+    ctx.quadraticCurveTo(10.4, 2.2, 10.8, 6.4); ctx.quadraticCurveTo(0, 8.2, -10.8, 6.2); ctx.quadraticCurveTo(-9.8, 1.6, -7.8, -3.2); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(21,60,71,.28)'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(-2.6, -1.2); ctx.lineTo(-3.8, 6.8); ctx.moveTo(2.8, -1.2); ctx.lineTo(4.0, 6.8); ctx.stroke();
+    ctx.restore();
+  }
+  if (look.top === 'hoodie') {
+    // 胸口 / 抽绳奶油色小标
+    ctx.save(); ctx.translate(shX - ux * 2.2, shY - uy * 2.2); ctx.rotate(ang);
+    ctx.fillStyle = outfit.belly; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+    ctx.beginPath(); ctx.ellipse(0, 0, 4.2, 2.3, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else if (look.stripes) {
+    // 男孩条纹 T 恤：两道奶油色横条 + 圆领
+    ctx.strokeStyle = outfit.belly; ctx.lineWidth = 2.2; ctx.lineCap = 'butt';
+    for (const off of [-1.2, 2.4]) {
+      ctx.beginPath();
+      ctx.moveTo(hipX + ux * off - bx * 5.4, hipY + uy * off - by * 5.4);
+      ctx.lineTo(hipX + ux * off + bx * 5.4, hipY + uy * off + by * 5.4);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'round';
+    ctx.fillStyle = outfit.belly; ctx.strokeStyle = OL; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(shX + ux * 1.2, shY + uy * 1.2, 2.8, 0, TAU); ctx.fill(); ctx.stroke();
+  }
 }
 
 function drawBikeUnit(spin, ped, charId, outfit, duck) {
@@ -1868,7 +1903,7 @@ function drawBikeUnit(spin, ped, charId, outfit, duck) {
   const cB = [2 - Math.cos(ped) * 5.2, pedY - Math.sin(ped) * 5.2];
   riderLeg(hipX + 1, hipY, cB[0] - 1.5, cB[1] - 3, shade(outfit.wing, -18), shade(outfit.wing, -14), true);
   riderArm(shX - 0.5, shY + 1.5, 10.5, gripY, shade(outfit.body, -20), shade(outfit.wing, -16), true);
-  riderTorso(hipX, hipY, shX, shY, outfit);
+  riderTorso(hipX, hipY, shX, shY, charId, outfit);
   riderLeg(hipX - 1, hipY, cA[0] + 1.2, cA[1] - 3, outfit.wing, outfit.wing, false);
   drawHead(hx, hy, duck ? 10.6 : 11.6, charId, outfit, duck ? 0.2 : Math.sin(spin * 2) * 0.5 + 0.6);
   riderArm(shX + 0.5, shY + 1.5, 15, gripY, outfit.body, outfit.wing, false);
@@ -1911,7 +1946,7 @@ function drawMotoUnit(spin, charId, outfit, duck) {
   const gripY = -46.5;
   riderLeg(hipX + 1, hipY, -6, -17, shade(outfit.wing, -18), shade(outfit.wing, -14), true);
   riderArm(shX - 0.5, shY + 1.5, 13, gripY, shade(outfit.body, -20), shade(outfit.wing, -16), true);
-  riderTorso(hipX, hipY, shX, shY, outfit);
+  riderTorso(hipX, hipY, shX, shY, charId, outfit);
   riderLeg(hipX - 1, hipY, 6, -16.5, outfit.wing, outfit.wing, false);
   drawHead(hx, hy, duck ? 10.6 : 11.6, charId, outfit, 0.5);
   riderArm(shX + 0.5, shY + 1.5, 17, gripY, outfit.body, outfit.wing, false);
@@ -1935,10 +1970,16 @@ function carParts(spin, charId, outfit) {
   // 车窗高光
   ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(-20, -35); ctx.lineTo(-16.5, -31); ctx.moveTo(-1.5, -35); ctx.lineTo(2, -31); ctx.stroke();
-  // 司机小脑袋
+  // 司机小脑袋（男孩反戴棒球帽 / 女孩高马尾 + 粉蝴蝶结）
+  const drv = CHAR_LOOK[charId === 'girl' ? 'girl' : 'boy'];
   ctx.fillStyle = SKIN_TONE; ctx.beginPath(); ctx.arc(-12.5, -31.2, 4.3, 0, TAU); ctx.fill();
-  ctx.fillStyle = HAIR; ctx.beginPath(); ctx.arc(-12.5, -32.3, 4.35, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
-  if (charId === 'girl') { ctx.fillStyle = '#ff7d8f'; ctx.beginPath(); ctx.arc(-17, -33.6, 2, 0, TAU); ctx.fill(); }
+  if (charId === 'girl') {
+    ctx.fillStyle = drv.hairColor; ctx.beginPath(); ctx.arc(-12.5, -31.9, 4.5, Math.PI * 0.98, Math.PI * 1.98); ctx.fill();
+    ctx.fillStyle = drv.ribbon; ctx.beginPath(); ctx.arc(-17, -33.4, 2, 0, TAU); ctx.fill();
+  } else {
+    ctx.fillStyle = drv.cap; ctx.beginPath(); ctx.arc(-12.5, -32.0, 4.5, Math.PI * 0.96, Math.PI * 1.94); ctx.fill();
+    ctx.fillStyle = drv.capBrim; ctx.beginPath(); ctx.ellipse(-17.4, -32.4, 3.2, 1.9, -0.25, 0, TAU); ctx.fill();
+  }
   // 腰线
   ctx.strokeStyle = 'rgba(21,60,71,.32)'; ctx.lineWidth = 1.5; ctx.lineCap = 'butt';
   ctx.beginPath(); ctx.moveTo(-38, -20.5); ctx.lineTo(40, -20.5); ctx.stroke();
@@ -1961,8 +2002,8 @@ function carParts(spin, charId, outfit) {
   drawWheel(24, -9, 9, spin, '#fffdf2');
 }
 function drawHeroUnit(feetX, feetY, mode, phase, spin) {
-  const outfit = SKINS[store.skin] || SKINS[0];
   const charId = store.char === 'girl' ? 'girl' : 'boy';
+  const outfit = outfitFor(charId, store.skin);
   if (ride === 0) {
     drawWalker(feetX, feetY, mode, phase, charId, outfit, spin);
   } else if (ride === 1) {
@@ -1985,8 +2026,8 @@ function drawHeroUnit(feetX, feetY, mode, phase, spin) {
 }
 function drawCrashedRide() {
   if (crashedRide <= 0) return;
-  const outfit = SKINS[store.skin] || SKINS[0];
   const charId = store.char === 'girl' ? 'girl' : 'boy';
+  const outfit = outfitFor(charId, store.skin);
   ctx.save();
   if (crashedRide === 1) { ctx.translate(PX - 80, GROUND); ctx.rotate(-0.18); ctx.scale(0.92, 0.92); bikeParts(0.7); }
   else if (crashedRide === 2) { ctx.translate(PX - 92, GROUND); ctx.rotate(-0.16); ctx.scale(0.86, 0.86); motoParts(0.5); }
@@ -1996,8 +2037,8 @@ function drawCrashedRide() {
 function drawWreck(w) {
   const sx = w.x - scrollX;
   if (sx < viewWorldLeft() - 130 || sx > viewWorldRight() + 90) return;
-  const outfit = SKINS[store.skin] || SKINS[0];
   const charId = store.char === 'girl' ? 'girl' : 'boy';
+  const outfit = outfitFor(charId, store.skin);
   ctx.save();
   ctx.globalAlpha = 1 - clamp((w.t - 1.05) / 0.6, 0, 1);
   ctx.translate(sx, w.y); ctx.rotate(w.rot);
@@ -2015,8 +2056,8 @@ function drawSparkle(x, y, r, color) {
   ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r); ctx.closePath(); ctx.fill();
 }
 function drawVehiclePickup(v, sx) {
-  const outfit = SKINS[store.skin] || SKINS[0];
   const charId = store.char === 'girl' ? 'girl' : 'boy';
+  const outfit = outfitFor(charId, store.skin);
   const cy = v.y + Math.sin(time * 3 + v.ph) * 3.5;
   // 光晕
   const glow = ctx.createRadialGradient(sx, cy, 6, sx, cy, 58);
@@ -2223,7 +2264,7 @@ function drawHUD() {
   text('+' + runTokens, 49, 37, 15, '#fff', 'left', 900);
   // 当前座驾
   drawPill(16, 60, 122, 28, 'rgba(9,42,54,.55)', 'rgba(255,255,255,.28)', 1.2);
-  drawRideIcon(ride, 36, 74, store.char, SKINS[store.skin] || SKINS[0]);
+  drawRideIcon(ride, 36, 74, store.char, outfitFor(store.char, store.skin));
   text(TIERS[ride].name, 54, 75, 12.5, '#fffdf2', 'left', 900);
   for (let i = 1; i <= 3; i++) {
     ctx.beginPath(); ctx.arc(106 + (i - 1) * 9, 74, 3, 0, TAU);
@@ -2300,8 +2341,8 @@ function drawMenu() {
   drawBackground();
   drawStreet();
   const c = city, lay = menuLayout();
-  const outfit = SKINS[store.skin] || SKINS[0];
   const charId = store.char === 'girl' ? 'girl' : 'boy';
+  const outfit = outfitFor(charId, store.skin);
 
   // 前景街道上的角色预览（跟着穿搭、角色与天气切换实时变化）
   ctx.save();
@@ -2350,7 +2391,7 @@ function drawMenu() {
     } else {
       drawPill(it.x, it.y, it.w, it.h, 'rgba(9,42,54,.5)', 'rgba(255,255,255,.32)', 1.5);
     }
-    ctx.save(); ctx.translate(it.x + 29, it.y + it.h / 2 + 1); drawHead(0, 0, 10.2, it.id, outfit, 0.3); ctx.restore();
+    ctx.save(); ctx.translate(it.x + 29, it.y + it.h / 2 + 1); drawHead(0, 0, 10.2, it.id, outfitFor(it.id, store.skin), 0.3); ctx.restore();
     text(CHAR_NAMES[it.id], it.x + 80, it.y + it.h / 2 + 1, 16.5, sel ? '#173b43' : 'rgba(255,253,244,.95)', 'center', 900);
   }
 
