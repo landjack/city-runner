@@ -162,9 +162,8 @@ function sfx(kind) {
   else if (kind === 'event') { tone(520, 700, 0.1, 'triangle', 0.07); tone(700, 940, 0.12, 'sine', 0.06, 0.09); }
   else if (kind === 'magnet') { tone(520, 1040, 0.14, 'sine', 0.07); tone(780, 1560, 0.16, 'triangle', 0.06, 0.08); tone(1040, 2080, 0.2, 'sine', 0.05, 0.16); }
   else if (kind === 'magnetOff') tone(620, 240, 0.2, 'sine', 0.045);
-  else if (kind === 'jet') { tone(200, 920, 0.24, 'sawtooth', 0.045); tone(420, 1320, 0.26, 'triangle', 0.06, 0.04); tone(880, 1760, 0.18, 'sine', 0.045, 0.16); }
-  else if (kind === 'jetOff') { tone(760, 220, 0.24, 'sine', 0.045); tone(380, 150, 0.22, 'triangle', 0.04, 0.06); }
-  else if (kind === 'jetLane') tone(520, 780, 0.07, 'sine', 0.045);
+  else if (kind === 'jet') { tone(240, 760, 0.18, 'sawtooth', 0.055); tone(520, 1280, 0.22, 'triangle', 0.06, 0.07); tone(900, 1800, 0.24, 'sine', 0.05, 0.17); }
+  else if (kind === 'jetOff') { tone(760, 200, 0.28, 'sine', 0.05); tone(420, 140, 0.3, 'triangle', 0.035, 0.05); }
 }
 
 /* ---------- 背景轻音乐：WebAudio 实时合成的原创小调，无任何外部音频素材 ---------- */
@@ -660,10 +659,11 @@ let nextVehicleX = 900, vPlan = [1, 2, 3];
 /* 吸铁石道具：随机出现在高空（需二段跳才够得着），吃到后 10 秒自动吸附附近金币 */
 const MAGNET_DUR = 10, MAGNET_RANGE = 300, MAGNET_PULL = 980, MAGNET_GRAB = 44, MAGNET_H = 252;
 let magnetT = 0, nextMagnetX = 0;
-/* 弹射背包道具：同样随机出现在高空（需二段跳），吃到后飞上「第二层」10 秒：
-   两层航道（下排 / 上排）随机分布金币，按「跳」升上排、按「滑」降下排 */
-const JET_DUR = 10, JET_GRAB = 44, JET_H = 252, JET_LOW_H = 276, JET_HIGH_H = 372, JET_RISE_SPD = 640;
-let jetT = 0, jetDrop = false, jetLane = 0, jetVY = 0, nextJetX = 0, nextSkyX = 0, skyLastLane = -1, skyRun = 0, skyTokSeq = 0;
+/* 弹射背包道具：同样随机出现在高空（需二段跳），吃到后飞到空中「第二层」10 秒；
+   空中金币分上下两排，「跳」切上层、「滑」切下层；结束后落回地面并带短暂保护 */
+const JET_DUR = 10, JET_H = 252, JET_GRAB = 44, JET_LANE_HI = GROUND - 360, JET_LANE_LO = GROUND - 240;
+const JET_ROW_HI = JET_LANE_HI - 26, JET_ROW_LO = JET_LANE_LO - 26;
+let jetT = 0, jetLane = 1, nextJetX = 0, skyNextX = 0, skyAuto = true;
 let runSpeed = TIERS[0].speed, sliding = false, slideHeld = false, keySlide = false;
 const slideIds = new Set();
 let jumpsUsed = 0, dblCount = 0, runTokens = 0, runBonus = 0, missionDoneCount = 0;
@@ -862,72 +862,40 @@ function obRect(ob) {
   }
   return { x: ob.x + 4, y: GROUND - 126, w: ob.w - 8, h: 84 };
 }
-function addTok(x, y) { tokens.push({ x, y, got: false, ph: Math.random() * TAU, mag: 0 }); }
-function addPowerup(x, y, kind = 'magnet') { powerups.push({ x, y, kind, got: false, ph: Math.random() * TAU }); }
+function addTok(x, y, sky = false) { tokens.push({ x, y, got: false, ph: Math.random() * TAU, mag: 0, sky }); }
+function addPowerup(x, y, kind = 'magnet') {
+  // 弹射背包遇到待吃的吸铁石自动顺移，避免两个高空道具叠在一起
+  if (kind === 'jet') {
+    for (let k = 0; k < 3; k++) {
+      const near = powerups.find(p => !p.got && p.kind !== 'jet' && Math.abs(p.x - x) < 200);
+      if (!near) break;
+      x = near.x + 216;
+    }
+  }
+  const obj = { x, y, kind, got: false, ph: Math.random() * TAU };
+  powerups.push(obj);
+  return obj;
+}
+/* 弹射背包生效时，在前方空中随机铺两排金币（JET_ROW_HI 上排 / JET_ROW_LO 下排） */
+function fillSkyCoins() {
+  if (jetT <= 0 || !skyAuto) return;
+  const reach = scrollX + viewWorldRight() + 320;
+  let guard = 0;
+  while (skyNextX < reach && guard++ < 10) {
+    const lane = Math.random() < 0.5 ? 0 : 1;
+    const n = 4 + ((Math.random() * 4) | 0);
+    const gap = rand(42, 48);
+    const y = lane === 0 ? JET_ROW_HI : JET_ROW_LO;
+    for (let i = 0; i < n; i++) addTok(skyNextX + i * gap, y, true);
+    skyNextX += n * gap + rand(140, 280);
+  }
+}
+function clearSkyCoins() { tokens = tokens.filter(tk => !tk.sky); }
 function addArc(cx, spread, baseY, peak, n) {
   for (let i = 0; i < n; i++) {
     const t = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
     addTok(cx + t * spread, baseY - (1 - t * t) * peak);
   }
-}
-/* ---------- 弹射背包：第二层（天空航道）金币与状态 ---------- */
-function skyCoinY(lane) { return GROUND - (lane ? JET_HIGH_H : JET_LOW_H) - 26; }
-function addSkyTok(x, lane) { tokens.push({ x, y: skyCoinY(lane), got: false, ph: Math.random() * TAU, mag: 0, sky: true, lane: lane ? 1 : 0, sid: ++skyTokSeq }); }
-function skySpawnCluster(forceLane) {
-  let lane;
-  if (forceLane != null) lane = forceLane ? 1 : 0;
-  else if (skyLastLane >= 0 && skyRun >= 2) lane = 1 - skyLastLane;
-  else lane = Math.random() < 0.5 ? 1 : 0;
-  if (lane === skyLastLane) skyRun++; else { skyLastLane = lane; skyRun = 1; }
-  const n = 3 + ((Math.random() * 3) | 0);       // 每簇 3~5 枚，整簇在同一排
-  const step = rand(38, 46);
-  for (let i = 0; i < n; i++) addSkyTok(nextSkyX + i * step, lane);
-  nextSkyX += (n - 1) * step + rand(112, 190);   // 簇间留出换排时间
-}
-function fillSkyCoins() {
-  const reach = scrollX + viewWorldRight() + 170;
-  let guard = 0;
-  while (nextSkyX < reach && guard++ < 8) skySpawnCluster();
-}
-function startJet() {
-  jetT = JET_DUR; jetDrop = false; jetLane = 0; jetVY = 0;
-  bird.vy = 0; jumpsUsed = 0; jumpBuf = 0; landFlash = 0;
-  sliding = false; keySlide = false; slideHeld = false; slideIds.clear();
-  tokens = tokens.filter(t => !t.sky);
-  skyLastLane = -1; skyRun = 0;
-  nextSkyX = scrollX + 200;
-  skySpawnCluster(0);           // 起飞先来一排下排金币，马上能吃到
-  fillSkyCoins();
-  sfx('jet');
-  burst(PX + 2, bird.y - 28, 20, ['#ffd23f', '#ff9a4d', '#ffffff'], 240, 4.2);
-  popText('弹射背包！', PX + 112, 396, '#ffd88a', 24);
-  popText('第二层金币福利 · 跳升上排 / 滑降下排', PX + 112, 428, '#fffdf2', 13.5);
-}
-function endJet() {
-  jetT = 0; jetDrop = true; jetLane = 0; jetVY = 0;
-  hitInv = Math.max(hitInv, 2.6);
-  jumpBuf = 0;
-  sfx('jetOff');
-  popText('弹射结束 · 落回地面', PX + 112, 420, '#ffe0b8', 17);
-}
-function jetGo(dir) {
-  if (state !== 'playing' || jetT <= 0) return false;
-  const nl = dir > 0 ? 1 : 0;
-  if (nl === jetLane) return false;
-  jetLane = nl;
-  jumpFlash = Math.max(jumpFlash, 0.16);
-  sfx('jetLane');
-  for (let i = 0; i < 6; i++) {
-    const a = Math.random() * TAU;
-    particles.push({ x: PX + rand(-8, 8), y: bird.y - 26, vx: Math.cos(a) * 55 - 40, vy: Math.sin(a) * 40 + (dir > 0 ? 46 : -46), life: 0.24, max: 0.24, size: rand(1.8, 3), color: 'rgba(255,240,210,.85)' });
-  }
-  return true;
-}
-function finishJetLanding() {
-  if (!jetDrop) return;
-  jetDrop = false;
-  hitInv = Math.max(hitInv, 1.35);
-  popText('安全落地', PX + 84, GROUND - 112, '#ffe6c2', 15);
 }
 function patternPool() {
   const st = diffStageOf();
@@ -1041,21 +1009,15 @@ function fillWorld() {
   // 随机吸铁石：固定出现在高空（GROUND - MAGNET_H），单次跳跃够不到，必须二段跳
   let mguard = 0;
   while (nextMagnetX < reach && mguard++ < 4) {
-    addPowerup(nextMagnetX, GROUND - MAGNET_H);
+    const m = addPowerup(nextMagnetX, GROUND - MAGNET_H, 'magnet');
     nextMagnetX += rand(1000, 1900);
+    for (const p of powerups) if (p.kind === 'jet' && !p.got && Math.abs(p.x - m.x) < 200) p.x = m.x + 216;
   }
-  // 随机弹射背包：同样固定在高空（GROUND - JET_H），必须二段跳；和吸铁石错开至少 280px
+  // 随机弹射背包：同样出现在高空，二段跳吃到后进入空中第二层
   let jguard = 0;
-  while (nextJetX < reach && jguard++ < 4) {
-    let jx = nextJetX, tries = 0;
-    while (tries++ < 8) {
-      let ok = Math.abs(nextMagnetX - jx) >= 280;
-      if (ok) for (const p of powerups) if (!p.got && Math.abs(p.x - jx) < 280) { ok = false; break; }
-      if (ok) break;
-      jx += 320;
-    }
-    addPowerup(jx, GROUND - JET_H, 'jet');
-    nextJetX = jx + rand(1000, 1900);
+  while (nextJetX >= 0 && nextJetX < reach && jguard++ < 4) {
+    const jp = addPowerup(nextJetX, GROUND - JET_H, 'jet');
+    nextJetX = jp.x + rand(1000, 1900);
   }
   while (nextSpawnX < reach && guard++ < 14) {
     if (nextSpawnX >= nextVehicleX) {
@@ -1090,7 +1052,7 @@ function resetRun() {
   obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
   nextSpawnX = 610; nextVehicleX = 900; vPlan = [1, 2, 3];
   nextMagnetX = 760 + rand(0, 420); magnetT = 0;
-  nextJetX = 900 + rand(0, 420); jetT = 0; jetDrop = false; jetLane = 0; jetVY = 0; nextSkyX = 0; skyLastLane = -1; skyRun = 0;
+  nextJetX = 1080 + rand(0, 520); jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
   ride = 0; crashedRide = 0; maxRide = 0; zoom = 1; zoomTarget = 1; runSpeed = TIERS[0].speed;
   runTime = 0; diffStage = 0; hitInv = 0; wrecks = []; bails = 0; lastBail = 0;
   combo = 0; comboBest = 0; comboShownMult = 1; nearMiss = 0; smashCount = 0; score = 0; smashSlow = 0; jumpBuf = 0;
@@ -1128,8 +1090,7 @@ function startRun() {
 }
 function goMenu() {
   state = 'menu'; obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
-  magnetT = 0;
-  jetT = 0; jetDrop = false; jetLane = 0; jetVY = 0;
+  magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; hitInv = 0; wrecks = [];
   eventId = ''; eventName = ''; userPaused = false; jumpBuf = 0; smashSlow = 0;
@@ -1137,7 +1098,8 @@ function goMenu() {
   best = bestOf(cityId);
 }
 function doJump() {
-  if (state !== 'playing' || jetT > 0) return;
+  if (state !== 'playing') return;
+  if (jetT > 0) { jetLane = 1; return; }   // 空中福利层：点「跳」切到上排
   const grounded = bird.y >= GROUND - 0.5;
   if (grounded) {
     bird.vy = JUMP_V; bird.y = GROUND - 0.5; jumpsUsed = 1; jumpFlash = 0.16;
@@ -1156,7 +1118,7 @@ function doJump() {
 /* 跳跃输入：还有起跳次数就立即跳；空中两次跳都用完后，记录 0.12 秒缓冲，落地自动起跳 */
 function pressJump() {
   if (state !== 'playing' || userPaused) return;
-  if (jetT > 0) { jetGo(1); jumpFlash = 0.16; return; }   // 弹射飞行中：「跳」= 升到上排
+  if (jetT > 0) { jetLane = 1; return; }
   const grounded = bird.y >= GROUND - 0.5 && bird.vy >= 0;
   if (grounded || jumpsUsed < 2) { jumpBuf = 0; doJump(); }
   else jumpBuf = 0.12;
@@ -1179,8 +1141,7 @@ function bailRide() {
 function die(reason) {
   if (state !== 'playing') return;
   state = 'over'; overAt = performance.now(); overReason = reason || 'crash'; bird.dead = true;
-  magnetT = 0;
-  jetT = 0; jetDrop = false; jetLane = 0; jetVY = 0;
+  magnetT = 0; jetT = 0; clearSkyCoins();
   crashedRide = ride; ride = 0; hitInv = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   jumpBuf = 0; smashSlow = 0; userPaused = false;
@@ -1271,7 +1232,12 @@ function update(dt) {
     }
     if (jetT > 0) {
       jetT = Math.max(0, jetT - dt);
-      if (jetT === 0) endJet();
+      if (jetT === 0) {
+        // 弹射背包到期：收起空中金币，落回地面途中给短暂保护
+        sfx('jetOff');
+        hitInv = Math.max(hitInv, 1.25);
+        clearSkyCoins();
+      }
     }
     if (smashSlow > 0) smashSlow = Math.max(0, smashSlow - dt);
     runSpeed = curSpeed();
@@ -1318,15 +1284,24 @@ function update(dt) {
       if (jumpBuf <= 0) jumpBuf = 0;
       else if (bird.y >= GROUND - 0.5 && bird.vy >= 0) { jumpBuf = 0; doJump(); }
     }
-    // 垂直物理：弹射背包生效时沿天空航道飞行（下层 / 上层两排），否则正常跳跃 / 下落
+    // 垂直物理
     if (jetT > 0) {
-      const targetY = GROUND - (jetLane ? JET_HIGH_H : JET_LOW_H);
-      const prevY = bird.y;
-      const maxStep = JET_RISE_SPD * dt;
-      bird.y += clamp(targetY - bird.y, -maxStep, maxStep);
-      jetVY = (bird.y - prevY) / Math.max(dt, 1e-4);
-      bird.vy = 0; jumpsUsed = 0; landFlash = 0;
-      if (Math.random() < 0.62) particles.push({ x: PX - 19 + rand(-4, 5), y: bird.y - 32 + rand(-5, 6), vx: -rand(70, 170), vy: rand(16, 62), life: 0.26, max: 0.26, size: rand(2.0, 3.8), color: Math.random() < 0.5 ? 'rgba(255,190,84,.95)' : 'rgba(255,236,196,.9)' });
+      // 弹射背包：悬停空中第二层；点「跳」= 上排，按住「滑」= 下排
+      if (keySlide || slideHeld) jetLane = 0;
+      const targetY = jetLane === 0 ? JET_LANE_LO : JET_LANE_HI;
+      bird.y += (targetY - bird.y) * Math.min(1, dt * 11);
+      if (Math.abs(bird.y - targetY) < 0.35) bird.y = targetY;
+      bird.vy = 0; jumpsUsed = 2; jumpBuf = 0; bird.rot = 0;
+      sliding = false;
+      // 背包尾焰粒子
+      if (Math.random() < 0.8) {
+        particles.push({
+          x: PX - 18 + rand(-5, 5), y: bird.y - 14 + rand(-3, 3),
+          vx: -rand(40, 130), vy: rand(70, 180),
+          life: 0.34, max: 0.34, size: rand(2.2, 4.2),
+          color: Math.random() < 0.5 ? '#ffe16a' : (Math.random() < 0.6 ? '#ff9a4c' : 'rgba(255,250,235,.9)')
+        });
+      }
     } else {
       const grounded = bird.y >= GROUND - 0.5 && bird.vy >= 0;
       if (grounded) {
@@ -1337,7 +1312,6 @@ function update(dt) {
           else burst(PX, GROUND, 4, ['rgba(255,255,255,.8)', city.accent], 70, 2.6);
         }
         bird.y = GROUND; bird.vy = 0; jumpsUsed = 0;
-        finishJetLanding();
       } else {
         const fastFall = (keySlide || slideHeld) && bird.vy > -120 ? 2.2 : 1;
         bird.vy += GRAV * fastFall * dt;
@@ -1347,26 +1321,25 @@ function update(dt) {
           sfx('land');
           if (floodedNow()) splashBurst(PX, GROUND, 11, 1.15);
           else burst(PX, GROUND, 4, ['rgba(255,255,255,.8)', city.accent], 70, 2.6);
-          finishJetLanding();
         }
       }
-    }
-    bird.rot = jetT > 0 ? 0 : (bird.y < GROUND - 0.5 ? clamp(bird.vy / 1500, -0.34, 0.42) : 0);
-    const wasSliding = sliding;
-    sliding = (keySlide || slideHeld) && bird.y >= GROUND - 0.5;
-    if (sliding && !wasSliding) {
-      if (floodedNow()) splashBurst(PX - 10, GROUND - 4, 12, 1.25);
-      else burst(PX - 10, GROUND - 4, 5, ['rgba(255,255,255,.75)'], 70, 2.4);
+      bird.rot = bird.y < GROUND - 0.5 ? clamp(bird.vy / 1500, -0.34, 0.42) : 0;
+      const wasSliding = sliding;
+      sliding = (keySlide || slideHeld) && bird.y >= GROUND - 0.5;
+      if (sliding && !wasSliding) {
+        if (floodedNow()) splashBurst(PX - 10, GROUND - 4, 12, 1.25);
+        else burst(PX - 10, GROUND - 4, 5, ['rgba(255,255,255,.75)'], 70, 2.4);
+      }
     }
 
     // 生成与回收
     fillWorld();
-    if (jetT > 0) fillSkyCoins();   // 弹射飞行：在前方持续铺两排随机金币
+    fillSkyCoins();
     // 移动障碍：逆行的清扫车缓缓向左逼近
     for (const ob of obstacles) if (ob.vx) ob.x += ob.vx * dt;
     obstacles = obstacles.filter(o => o.x + o.w >= scrollX - 130);
-    // 金币会被吸铁石拉向角色，顺序不再保证：改用过滤回收；第二层金币只在弹射飞行期间存在
-    tokens = tokens.filter(tk => !tk.got && tk.x >= scrollX - 60 && (!tk.sky || jetT > 0));
+    // 金币会被吸铁石拉向角色，顺序不再保证：改用过滤回收
+    tokens = tokens.filter(tk => !tk.got && tk.x >= scrollX - 60);
     powerups = powerups.filter(p => !p.got && p.x >= scrollX - 90);
     while (vehicles.length && (vehicles[0].x < scrollX - 160 || vehicles[0].got)) vehicles.shift();
 
@@ -1396,14 +1369,25 @@ function update(dt) {
         popText('+' + coinGain, tk.x - scrollX, tk.y - 14, '#fff3c4', 14);
       }
     }
-    // 吸铁石 / 弹射背包道具：高空位置，需二段跳才够得着
+    // 高空道具：吸铁石 / 弹射背包，均需二段跳才够得着
     for (const pw of powerups) {
       if (pw.got) continue;
-      const grab = pw.kind === 'jet' ? JET_GRAB : MAGNET_GRAB;
-      if (Math.hypot(pw.x - cx0, pw.y - cy0) < grab) {
+      const grabR = pw.kind === 'jet' ? JET_GRAB : MAGNET_GRAB;
+      if (Math.hypot(pw.x - cx0, pw.y - cy0) < grabR) {
         pw.got = true;
         if (pw.kind === 'jet') {
-          startJet();
+          const wasJet = jetT > 0;
+          jetT = JET_DUR; jetLane = 1;
+          if (!wasJet) {
+            // 从角色前方开始铺空中两排金币
+            clearSkyCoins();
+            skyNextX = scrollX + PX + 300;
+          }
+          jumpBuf = 0; jumpsUsed = 2; bird.vy = 0;
+          sfx('jet');
+          burst(PX + 4, bird.y - 26, 20, ['#ffd23f', '#ff8a4c', '#fff7e6'], 240, 4.2);
+          popText('弹射背包！', PX + 112, bird.y - 150, '#ffb14e', 24);
+          popText('10 秒空中福利层 · 跳=上层 / 滑=下层', PX + 112, bird.y - 120, '#fffdf2', 13);
         } else {
           magnetT = MAGNET_DUR;
           sfx('magnet');
@@ -1413,10 +1397,9 @@ function update(dt) {
         }
       }
     }
-    // 交通工具奖励（弹射飞行中专注第二层金币，不接地面座驾）
+    // 交通工具奖励
     for (const v of vehicles) {
       if (v.got) continue;
-      if (jetT > 0) continue;
       // 座驾奖励只看水平位置：跳起来经过也能接住，不会错过
       if (Math.abs(v.x - (px + 6)) < 44) {
         v.got = true;
@@ -1471,9 +1454,9 @@ function update(dt) {
         }
       }
     }
-    // 碰撞：雪糕筒对摩托 / 汽车可撞开；其余障碍骑着车只掉座驾、踩滑板才结束
+    // 碰撞：雪糕筒对摩托 / 汽车可撞开；其余障碍骑着车只掉座驾、踩滑板才结束（空中福利层不撞地面障碍）
     {
-      const hit = findHit();
+      const hit = jetT > 0 ? null : findHit();
       if (hit) {
         if (hit.type === 'cone' && ride >= 2) smashCone(hit);
         else if (hitInv <= 0) {
@@ -2143,9 +2126,9 @@ function sprOK(s) { return !!(s && s.img.complete && s.img.naturalWidth > 0); }
 /* ---------- 主角 + 滑板贴图：巡航 / 空中 / 压低滑行 / 摔倒 ---------- */
 const SPR_HERO_H = 86;   // 站姿显示高度（含滑板）
 function drawSkateHero(feetX, feetY, pose, phase, charId, outfit, spin) {
-  const air = pose === 'air', duck = pose === 'slide', dead = pose === 'dead', jet = pose === 'jet';
-  // 地面影子（空中 / 弹射飞行不画）
-  if (!air && !jet) {
+  const air = pose === 'air', duck = pose === 'slide', dead = pose === 'dead';
+  // 地面影子（空中不画）
+  if (!air) {
     ctx.save(); ctx.fillStyle = 'rgba(10,30,30,.2)';
     ctx.beginPath(); ctx.ellipse(feetX + 1, GROUND + 2, duck ? 28 : 31, 5, 0, 0, TAU); ctx.fill();
     ctx.restore();
@@ -2155,35 +2138,28 @@ function drawSkateHero(feetX, feetY, pose, phase, charId, outfit, spin) {
   const H = dead ? SPR_HERO_H * 0.94 : SPR_HERO_H, W = H * s.hw;
   ctx.save();
   ctx.translate(feetX, feetY);
-  if (jet) {
-    // 弹射飞行：随升降略微俯仰，背后喷焰
-    const tilt = -0.05 + clamp((jetVY || 0) / 2200, -0.12, 0.14) + Math.sin(phase * 0.5) * 0.018;
-    ctx.translate(0, -H * 0.48); ctx.rotate(tilt); ctx.translate(0, H * 0.48);
-    drawJetpackIcon(-W * 0.30, -H * 0.50, 0.88, -0.08, 1);
-  } else if (dead) { ctx.translate(0, -H * 0.42); ctx.rotate(bird.rot); ctx.translate(0, H * 0.42); }
-  if (!jet) {
-    if (air) {
-      // 腾空：随上升 / 下落前后倾
-      const tilt = -0.1 + clamp(bird.vy / 2600, -0.16, 0.2);
-      ctx.translate(0, -H * 0.5); ctx.rotate(tilt); ctx.translate(0, H * 0.5);
-      ctx.translate(0, -3);
-    } else if (duck) {
-      // 压低滑行：整体压扁 + 前倾（从招牌下钻过）
-      ctx.scale(1.07, 0.79);
-      ctx.translate(0, -H * 0.5); ctx.rotate(-0.1 + Math.sin(phase * 0.7) * 0.022); ctx.translate(0, H * 0.5);
-    } else {
-      // 巡航：轻微起伏 + 轻微前后晃
-      const b = Math.sin(phase * 1.5) * 1.1;
-      ctx.translate(0, -b);
-      ctx.translate(0, -H * 0.5); ctx.rotate(-0.015 + Math.sin(phase * 0.85) * 0.022); ctx.translate(0, H * 0.5);
-    }
+  if (dead) { ctx.translate(0, -H * 0.42); ctx.rotate(bird.rot); ctx.translate(0, H * 0.42); }
+  if (air) {
+    // 腾空：随上升 / 下落前后倾
+    const tilt = -0.1 + clamp(bird.vy / 2600, -0.16, 0.2);
+    ctx.translate(0, -H * 0.5); ctx.rotate(tilt); ctx.translate(0, H * 0.5);
+    ctx.translate(0, -3);
+  } else if (duck) {
+    // 压低滑行：整体压扁 + 前倾（从招牌下钻过）
+    ctx.scale(1.07, 0.79);
+    ctx.translate(0, -H * 0.5); ctx.rotate(-0.1 + Math.sin(phase * 0.7) * 0.022); ctx.translate(0, H * 0.5);
+  } else {
+    // 巡航：轻微起伏 + 轻微前后晃
+    const b = Math.sin(phase * 1.5) * 1.1;
+    ctx.translate(0, -b);
+    ctx.translate(0, -H * 0.5); ctx.rotate(-0.015 + Math.sin(phase * 0.85) * 0.022); ctx.translate(0, H * 0.5);
   }
   ctx.drawImage(s.img, -W / 2, -H, W, H);
   ctx.restore();
 }
 /* 兼容旧调用名：ride 0 默认踩滑板 */
 function drawWalker(feetX, feetY, mode, phase, charId, outfit, spin = 0) {
-  drawSkateHero(feetX, feetY, mode === 'slide' ? 'slide' : mode === 'air' ? 'air' : mode === 'dead' ? 'dead' : mode === 'jet' ? 'jet' : 'ride', phase, charId, outfit, spin);
+  drawSkateHero(feetX, feetY, mode === 'slide' ? 'slide' : mode === 'air' ? 'air' : mode === 'dead' ? 'dead' : 'ride', phase, charId, outfit, spin);
 }
 /* ---------- 头像（菜单角色按钮）：贴图头部裁剪 ---------- */
 function drawHead(hx, hy, r, charId, outfit, sway = 0) {
@@ -2370,7 +2346,7 @@ function carParts(spin, charId, outfit) {
 function drawHeroUnit(feetX, feetY, mode, phase, spin) {
   const charId = store.char === 'girl' ? 'girl' : 'boy';
   const outfit = outfitFor(charId, store.skin);
-  if (ride === 0 || mode === 'jet' || jetDrop) {
+  if (ride === 0) {
     drawWalker(feetX, feetY, mode, phase, charId, outfit, spin);
   } else if (ride === 1) {
     ctx.save(); ctx.translate(feetX, feetY);
@@ -3072,67 +3048,57 @@ function drawMagnetPickup(sx, y, ph) {
   // 提示：必须二段跳
   text('二段跳', sx, cy + 34, 10, '#d9f4ff', 'center', 800, 'rgba(8,34,48,.7)', 2.6);
 }
-/* 弹射背包图标：橙红气罐 + 顶盖提手 + 双喷口（flame>0 时向下喷焰） */
-function drawJetpackIcon(x, y, s, rot = 0, flame = 0) {
+/* 弹射背包图标：双气罐 + 主罐 + 腰线 + 喷口 + 尾焰（道具 / HUD / 角色背包通用） */
+function drawJetpackIcon(x, y, s, rot = 0) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s);
-  ctx.lineJoin = 'round';
-  if (flame > 0) {
-    const fl = 0.82 + 0.18 * Math.sin(time * 34 + x * 0.6 + y * 0.3);
-    for (const nx of [-6.2, 6.2]) {
-      const L = 17 * flame * fl, w = 4.8;
-      const g = ctx.createLinearGradient(0, 9, 0, 9 + L);
-      g.addColorStop(0, 'rgba(255,252,224,.98)'); g.addColorStop(0.42, 'rgba(255,198,82,.95)'); g.addColorStop(1, 'rgba(255,102,48,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(nx - w, 9.6);
-      ctx.quadraticCurveTo(nx - w * 0.95, 9.6 + L * 0.55, nx, 9.6 + L);
-      ctx.quadraticCurveTo(nx + w * 0.95, 9.6 + L * 0.55, nx + w, 9.6);
-      ctx.closePath(); ctx.fill();
-    }
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 两侧小气罐
+  for (const sx of [-1, 1]) {
+    roundRectPath(sx * 10.4 - 4.4, -8.2, 8.8, 16.6, 4);
+    ctx.fillStyle = '#ff8a4c'; ctx.fill();
+    ctx.strokeStyle = '#153c47'; ctx.lineWidth = 2.1; ctx.stroke();
   }
-  // 两侧喷口
-  ctx.fillStyle = '#2c3b45'; ctx.strokeStyle = OL; ctx.lineWidth = 2;
-  roundRectPath(-11, 4.4, 7, 6.4, 2.2); ctx.fill(); ctx.stroke();
-  roundRectPath(4, 4.4, 7, 6.4, 2.2); ctx.fill(); ctx.stroke();
+  // 主气罐
+  roundRectPath(-8.4, -12.8, 16.8, 23, 6.2);
+  ctx.fillStyle = '#ffcf3f'; ctx.fill();
+  ctx.strokeStyle = '#153c47'; ctx.lineWidth = 2.3; ctx.stroke();
   // 顶盖
-  ctx.fillStyle = '#2c9c94'; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
-  roundRectPath(-7.5, -16.4, 15, 6.2, 3); ctx.fill(); ctx.stroke();
-  // 提手
-  ctx.strokeStyle = OL; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(0, -15.6, 4.2, Math.PI, TAU); ctx.stroke();
-  // 气罐主体
-  const bodyG = ctx.createLinearGradient(-11, -13, 11, 12);
-  bodyG.addColorStop(0, '#ffbe5a'); bodyG.addColorStop(0.5, '#ff8442'); bodyG.addColorStop(1, '#e9532f');
-  ctx.fillStyle = bodyG; ctx.strokeStyle = OL; ctx.lineWidth = 2.6;
-  roundRectPath(-10.5, -12, 21, 21.5, 8); ctx.fill(); ctx.stroke();
-  // 白色条带
-  ctx.fillStyle = '#fff3c4';
-  roundRectPath(-8.6, -4.8, 17.2, 4.4, 2.2); ctx.fill();
-  // 圆灯
-  ctx.fillStyle = '#ffe16a'; ctx.strokeStyle = OL; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.arc(0, 3.4, 2.9, 0, TAU); ctx.fill(); ctx.stroke();
+  roundRectPath(-4.8, -16.4, 9.6, 5.6, 2.4);
+  ctx.fillStyle = '#ff5a4f'; ctx.fill(); ctx.stroke();
+  // 红色腰线
+  ctx.fillStyle = '#ff5a4f'; roundRectPath(-8.4, 0.2, 16.8, 4.4, 1.4); ctx.fill();
+  ctx.strokeStyle = 'rgba(21,60,71,.35)'; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(-8.2, 2.4); ctx.lineTo(8.2, 2.4); ctx.stroke();
   // 高光
-  ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(-6.4, -9.4); ctx.lineTo(-6.4, -6.6); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = 1.9;
+  ctx.beginPath(); ctx.moveTo(-4.4, -9.6); ctx.lineTo(-4.4, -2.2); ctx.stroke();
+  // 喷口
+  roundRectPath(-6.2, 10.2, 12.4, 3.6, 1.6); ctx.fillStyle = '#153c47'; ctx.fill();
+  // 尾焰（闪烁）
+  const f = 0.78 + 0.22 * Math.sin(time * 17);
+  ctx.fillStyle = '#ffe16a';
+  ctx.beginPath(); ctx.moveTo(-4.2, 13.8); ctx.quadraticCurveTo(-1.6, 17.4 + 4.4 * f, 0, 19.6 + 6 * f); ctx.quadraticCurveTo(1.6, 17.4 + 4.4 * f, 4.2, 13.8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ff8a4c';
+  ctx.beginPath(); ctx.moveTo(-2.2, 13.8); ctx.quadraticCurveTo(-0.8, 16.2 + 2.2 * f, 0, 17.4 + 3 * f); ctx.quadraticCurveTo(0.8, 16.2 + 2.2 * f, 2.2, 13.8); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
-/* 空中的弹射背包道具：橙色光晕 + 旋转环 + 闪烁星 + 背包本体（标注「二段跳」） */
-function drawJetPickup(sx, y, ph) {
+/* 空中的弹射背包道具：暖色光晕 + 旋转虚线环 + 闪烁星 + 背包本体（标注「二段跳」） */
+function drawJetpackPickup(sx, y, ph) {
   const cy = y + Math.sin(time * 2.6 + ph) * 3.5;
-  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 50);
-  glow.addColorStop(0, 'rgba(255,190,110,.6)'); glow.addColorStop(0.55, 'rgba(255,150,70,.22)'); glow.addColorStop(1, 'rgba(255,150,70,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, 50, 0, TAU); ctx.fill();
+  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 48);
+  glow.addColorStop(0, 'rgba(255,214,130,.58)'); glow.addColorStop(0.55, 'rgba(255,168,90,.2)'); glow.addColorStop(1, 'rgba(255,168,90,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, 48, 0, TAU); ctx.fill();
   ctx.save(); ctx.translate(sx, cy);
-  ctx.strokeStyle = 'rgba(255,236,200,.9)'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 7]); ctx.lineDashOffset = -time * 38;
-  ctx.beginPath(); ctx.arc(0, 0, 28 + Math.sin(time * 3.4 + ph) * 1.8, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,236,196,.9)'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 7]); ctx.lineDashOffset = time * 38;
+  ctx.beginPath(); ctx.arc(0, 0, 27 + Math.sin(time * 3.4 + ph) * 1.8, 0, TAU); ctx.stroke();
   ctx.restore();
   for (let i = 0; i < 3; i++) {
     const a = time * 2 + ph + i * TAU / 3;
     const sp = 0.5 + 0.5 * Math.sin(time * 7 + i * 2.2 + ph);
-    drawSparkle(sx + Math.cos(a) * 33, cy + Math.sin(a) * 12, 3.2 * sp + 1, '#ffe9c4');
+    drawSparkle(sx + Math.cos(a) * 32, cy + Math.sin(a) * 12, 3.2 * sp + 1, '#fff1d0');
   }
-  ctx.save(); ctx.translate(sx, cy); ctx.rotate(-0.16 + Math.sin(time * 2.2 + ph) * 0.1); drawJetpackIcon(0, -1, 1.02, 0, 0.85); ctx.restore();
-  text('二段跳', sx, cy + 37, 10, '#ffedd4', 'center', 800, 'rgba(48,22,8,.7)', 2.6);
+  ctx.save(); ctx.translate(sx, cy - 3); ctx.rotate(0.16 + Math.sin(time * 2.2 + ph) * 0.1); drawJetpackIcon(0, 0, 1.02, 0); ctx.restore();
+  text('二段跳', sx, cy + 36, 10, '#fff1d6', 'center', 800, 'rgba(48,24,8,.7)', 2.6);
 }
 function drawCoin(x, y, ph, mag = 0) {
   const yy = y + Math.sin(ph) * 3;
@@ -3297,13 +3263,29 @@ function drawHUD() {
     roundRectPath(ex + 10, ey + 23, ew - 20, 3, 1.5); ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fill();
     roundRectPath(ex + 10, ey + 23, Math.max(4, (ew - 20) * prog), 3, 1.5); ctx.fillStyle = col; ctx.fill();
   }
-  // 新手提示（事件横幅显示时让位，避免重叠）
-  if (hintTimer > 0 && !eventId) {
+  // 新手提示（事件横幅 / 空中福利层提示显示时让位，避免重叠）
+  if (hintTimer > 0 && !eventId && jetT <= 0) {
     const a = clamp(hintTimer / 0.6, 0, 1);
     ctx.globalAlpha = a;
     drawPill(W / 2 - 184, 126, 368, 30, 'rgba(9,42,54,.7)', 'rgba(255,255,255,.3)', 1.2);
     text('点按跳 · 空中再点二段跳 · 按住「滑」钻招牌 · 吃车加速', W / 2, 142, 11.5, '#fffdf2', 'center', 800);
     ctx.globalAlpha = 1;
+  }
+  // 弹射背包倒计时（左下角，吸铁石上方）
+  if (jetT > 0) {
+    const jx = 16, jy = 596, jw = 138, jh = 26;
+    drawPill(jx, jy, jw, jh, 'rgba(52,28,8,.72)', 'rgba(255,196,90,.82)', 1.3);
+    ctx.save(); roundRectPath(jx, jy, jw, jh, 13); ctx.clip();
+    ctx.fillStyle = 'rgba(255,180,80,.30)';
+    ctx.fillRect(jx, jy, jw * clamp(jetT / JET_DUR, 0, 1), jh);
+    ctx.restore();
+    drawJetpackIcon(jx + 15, jy + 9, 0.4, -0.22);
+    text(`弹射背包 ${jetT.toFixed(1)}s`, jx + 29, jy + 14, 11.5, '#fff1d6', 'left', 800, 'rgba(24,12,4,.7)', 2.5);
+  }
+  // 空中福利层操作提示（事件横幅下方）
+  if (jetT > 0) {
+    drawPill(W / 2 - 158, 160, 316, 26, 'rgba(48,26,8,.72)', 'rgba(255,196,90,.82)', 1.2);
+    text('点「跳」吃上排金币 · 按住「滑」吃下排', W / 2, 173, 11.5, '#fff1d6', 'center', 800);
   }
   // 吸铁石倒计时（左下角，操作按钮上方）
   if (magnetT > 0) {
@@ -3316,17 +3298,6 @@ function drawHUD() {
     drawMagnetIcon(mx2 + 15, my2 + 13, 0.46, -0.22);
     text(`吸铁石 ${magnetT.toFixed(1)}s`, mx2 + 29, my2 + 14, 11.5, '#e8f9ff', 'left', 800, 'rgba(6,26,34,.65)', 2.5);
   }
-  // 弹射背包倒计时 + 当前所在排（左下角，和吸铁石条错开）
-  if (jetT > 0) {
-    const jw2 = 152, jx2 = 16, jy2 = magnetT > 0 ? 596 : 628, jh2 = 26;
-    drawPill(jx2, jy2, jw2, jh2, 'rgba(48,25,10,.72)', 'rgba(255,176,96,.82)', 1.3);
-    ctx.save(); roundRectPath(jx2, jy2, jw2, jh2, 13); ctx.clip();
-    ctx.fillStyle = 'rgba(255,150,70,.34)';
-    ctx.fillRect(jx2, jy2, jw2 * clamp(jetT / JET_DUR, 0, 1), jh2);
-    ctx.restore();
-    drawJetpackIcon(jx2 + 15, jy2 + 13, 0.44, 0, 0.7);
-    text(`弹射 ${jetT.toFixed(1)}s · ${jetLane ? '上排' : '下排'}`, jx2 + 29, jy2 + 14, 11.5, '#fff0dc', 'left', 800, 'rgba(40,16,6,.65)', 2.5);
-  }
   // 暴雨积水：阻力提示（右下角，操作按钮上方）
   if (floodedNow()) {
     drawPill(W - 146, 630, 130, 24, 'rgba(7,34,52,.68)', 'rgba(150,214,255,.6)', 1.2);
@@ -3338,15 +3309,10 @@ function drawHUD() {
     text('积水拖速 ×' + STORM_DRAG.toFixed(2), W - 22, 643, 11, '#c9ebff', 'right', 800);
   }
   // 控制按钮
-  const jetPad = jetT > 0;
   const pads = [
-    { x: 56, y: 700, r: 38, label: '滑', active: jetPad ? jetLane === 0 : sliding, color: city.accent },
-    { x: W - 56, y: 700, r: 38, label: '跳', active: jetPad ? jetLane === 1 : jumpFlash > 0, color: '#ffd23f' }
+    { x: 56, y: 700, r: 38, label: '滑', active: jetT > 0 ? jetLane === 0 : sliding, color: city.accent },
+    { x: W - 56, y: 700, r: 38, label: '跳', active: jetT > 0 ? jetLane === 1 : jumpFlash > 0, color: '#ffd23f' }
   ];
-  if (jetPad) {
-    drawPill(W / 2 - 82, 690, 164, 26, 'rgba(48,25,10,.72)', 'rgba(255,196,120,.6)', 1.2);
-    text('跳 升上排 · 滑 降下排', W / 2, 704, 11.5, '#ffe9cf', 'center', 800);
-  }
   for (const p of pads) {
     ctx.save();
     ctx.globalAlpha = p.active ? 0.95 : 0.66;
@@ -3594,7 +3560,7 @@ function render() {
       if (pw.got) continue;
       const sx = pw.x - scrollX;
       if (sx < xl - 50 || sx > xr + 40) continue;
-      if (pw.kind === 'jet') drawJetPickup(sx, pw.y, pw.ph);
+      if (pw.kind === 'jet') drawJetpackPickup(sx, pw.y, pw.ph);
       else drawMagnetPickup(sx, pw.y, pw.ph);
     }
     // 交通工具奖励
@@ -3611,7 +3577,6 @@ function render() {
     // 角色 / 座驾
     let mode;
     if (state === 'over') mode = 'dead';
-    else if (jetT > 0) mode = 'jet';
     else if (sliding) mode = 'slide';
     else if (bird.y < GROUND - 0.5) mode = 'air';
     else mode = 'run';
@@ -3656,6 +3621,27 @@ function render() {
       ctx.restore();
       text('无敌', PX, cy - 48, 11.5, '#ffe16a', 'center', 900, 'rgba(12,48,58,.8)', 3);
     }
+    // 弹射背包生效：背包贴背 + 喷口尾焰 + 暖色光晕
+    if (state === 'playing' && jetT > 0) {
+      const fy = bird.y;
+      ctx.save();
+      const fg = ctx.createRadialGradient(PX - 10, fy - 18, 4, PX - 10, fy - 18, 54);
+      fg.addColorStop(0, 'rgba(255,222,140,.42)'); fg.addColorStop(0.6, 'rgba(255,170,90,.16)'); fg.addColorStop(1, 'rgba(255,170,90,0)');
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(PX - 10, fy - 18, 54, 0, TAU); ctx.fill();
+      ctx.restore();
+      // 背包本体（贴在角色背后）
+      drawJetpackIcon(PX - 22, fy - 46 + Math.sin(time * 6) * 1.2, 0.8, -0.32);
+      // 喷口尾焰：向下后方甩出的火舌
+      const fl = 0.78 + 0.22 * Math.sin(time * 24);
+      ctx.save(); ctx.translate(PX - 24, fy - 33); ctx.rotate(0.42);
+      ctx.fillStyle = 'rgba(255,210,90,.9)';
+      ctx.beginPath(); ctx.moveTo(-4.6, 0); ctx.quadraticCurveTo(-3.4, 10 + 7 * fl, 0, 13 + 9 * fl); ctx.quadraticCurveTo(3.4, 10 + 7 * fl, 4.6, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,138,76,.95)';
+      ctx.beginPath(); ctx.moveTo(-2.4, 0); ctx.quadraticCurveTo(-1.4, 7 + 4 * fl, 0, 8 + 5 * fl); ctx.quadraticCurveTo(1.4, 7 + 4 * fl, 2.4, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,250,232,.95)';
+      ctx.beginPath(); ctx.ellipse(0, 2.4, 1.7, 3.2 + 2 * fl, 0, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
     // 吸铁石生效：角色周身磁力光环 + 头顶小磁铁
     if (state === 'playing' && magnetT > 0) {
       const my = bird.y - 26;
@@ -3671,19 +3657,6 @@ function render() {
       ctx.beginPath(); ctx.arc(PX, my, 40 + pulse * 3.5, 0, TAU); ctx.stroke();
       ctx.restore();
       drawMagnetIcon(PX + 28, my - 42 + Math.sin(time * 4.2) * 2.4, 0.62, Math.sin(time * 3.1) * 0.16 - 0.12);
-    }
-    // 弹射飞行：身后的气流线
-    if (state === 'playing' && jetT > 0) {
-      ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineCap = 'round';
-      for (let i = 0; i < 5; i++) {
-        const ph = mod(time * (2.4 + i * 0.3) + i * 0.21, 1);
-        const lx = PX - 24 - ph * 190;
-        const ly = bird.y - 60 + i * 15 + Math.sin(time * 5 + i * 1.7) * 3;
-        ctx.globalAlpha = 0.5 * (1 - ph);
-        ctx.lineWidth = 2 + (i % 2);
-        ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 24 + (i % 3) * 8, ly); ctx.stroke();
-      }
-      ctx.restore();
     }
     ctx.globalAlpha = 1;
     // 粒子
@@ -3787,12 +3760,6 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (state === 'playing') {
     const slideZone = (Math.hypot(p.x - 56, p.y - 700) <= 48) || (p.x < W * 0.4 && p.y > 600);
-    if (jetT > 0) {
-      // 弹射飞行：按住「滑」= 降到下排，点「跳」= 升到上排
-      if (slideZone) jetGo(0);
-      else { jetGo(1); jumpFlash = Math.max(jumpFlash, 0.16); }
-      return;
-    }
     if (slideZone) {
       slideIds.add(e.pointerId); slideHeld = true;
       try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
@@ -3834,11 +3801,6 @@ window.addEventListener('keydown', (e) => {
     if (code === 'KeyP' || code === 'Escape') { togglePause(); return; }
     if (userPaused) {
       if (code === 'Space' || code === 'Enter') { togglePause(); return; }
-      return;
-    }
-    if (jetT > 0) {
-      if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW' || code === 'Enter') { pressJump(); return; }
-      if (code === 'ArrowDown' || code === 'KeyS') { jetGo(0); return; }
       return;
     }
     if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW' || code === 'Enter') { pressJump(); return; }
@@ -3889,34 +3851,29 @@ window.__game = {
   get bird() { return { y: bird.y, vy: bird.vy, jumps: jumpsUsed, sliding }; },
   get obstacles() { return obstacles.map(o => ({ id: o.id, x: o.x, y: o.y, air: !!o.air, dk: o.dk, type: o.type, mk: o.mk || '', dir: o.dir || 0, w: o.w, passed: o.passed, smashed: !!o.smashed, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
   get tokensLeft() { return tokens.filter(t => !t.got).length; },
-  get tokensPos() { return tokens.filter(t => !t.got).map(t => ({ x: +(t.x - scrollX).toFixed(1), y: +t.y.toFixed(1), mag: +(t.mag || 0).toFixed(2), sky: !!t.sky, lane: t.sky ? t.lane : -1, sid: t.sid || 0 })); },
+  get tokensPos() { return tokens.filter(t => !t.got).map(t => ({ x: +(t.x - scrollX).toFixed(1), y: +t.y.toFixed(1), mag: +(t.mag || 0).toFixed(2) })); },
   get powerups() { return powerups.map(p => ({ x: +(p.x - scrollX).toFixed(1), y: +p.y.toFixed(1), kind: p.kind, got: p.got })); },
   get magnetTime() { return +magnetT.toFixed(3); },
   get magnetActive() { return magnetT > 0; },
   get magnetSpec() { return { dur: MAGNET_DUR, range: MAGNET_RANGE, pull: MAGNET_PULL, grab: MAGNET_GRAB, height: MAGNET_H }; },
   debugMagnet(dx = 300, h = MAGNET_H) { addPowerup(scrollX + dx, GROUND - h); return powerups.length - 1; },
   debugSetMagnet(t) { magnetT = Math.max(0, +t || 0); return magnetT; },
-  debugTok(x, y) { addTok(scrollX + x, y); return tokens.length - 1; },
-  /* 弹射背包调试接口 */
   get jetTime() { return +jetT.toFixed(3); },
   get jetActive() { return jetT > 0; },
   get jetLane() { return jetLane; },
-  get jetDrop() { return jetDrop; },
-  get jetSpec() { return { dur: JET_DUR, grab: JET_GRAB, height: JET_H, low: JET_LOW_H, high: JET_HIGH_H, rise: JET_RISE_SPD, lowY: GROUND - JET_LOW_H, highY: GROUND - JET_HIGH_H, lowCoinY: skyCoinY(0), highCoinY: skyCoinY(1) }; },
+  get jetSpec() { return { dur: JET_DUR, height: JET_H, grab: JET_GRAB, laneHi: JET_LANE_HI, laneLo: JET_LANE_LO, rowHi: JET_ROW_HI, rowLo: JET_ROW_LO }; },
+  get skyTokensPos() { return tokens.filter(t => t.sky && !t.got).map(t => ({ x: +(t.x - scrollX).toFixed(1), y: +t.y.toFixed(1) })); },
   debugJet(dx = 300, h = JET_H) { addPowerup(scrollX + dx, GROUND - h, 'jet'); return powerups.length - 1; },
-  debugSetJet(t) { jetT = Math.max(0, +t || 0); if (jetT <= 0) jetDrop = false; return jetT; },
-  debugStartJet(t = JET_DUR, lane = 0) {
-    jetT = Math.max(0, +t || 0); jetLane = lane ? 1 : 0; jetDrop = false; jetVY = 0;
-    bird.vy = 0; jumpsUsed = 0; jumpBuf = 0; sliding = false; keySlide = false; slideHeld = false; slideIds.clear();
-    bird.y = GROUND - (jetLane ? JET_HIGH_H : JET_LOW_H);
-    tokens = tokens.filter(t => !t.sky);
-    skyLastLane = -1; skyRun = 0; nextSkyX = scrollX + 200;
-    if (jetT > 0) { skySpawnCluster(jetLane); fillSkyCoins(); }
+  debugSetJet(t) {
+    jetT = Math.max(0, +t || 0);
+    if (jetT > 0) { jetLane = 1; if (skyNextX < scrollX + 100) skyNextX = scrollX + PX + 300; }
+    else clearSkyCoins();
     return jetT;
   },
-  debugSkyTok(x, lane = 0) { addSkyTok(scrollX + x, lane); return tokens.length - 1; },
-  debugClearSky() { tokens = tokens.filter(t => !t.sky); nextSkyX = scrollX + 1000000; return tokens.length; },
-  jetGo,
+  debugSetJetLane(l) { jetLane = l ? 1 : 0; return jetLane; },
+  debugSkyAuto(v) { skyAuto = !!v; return skyAuto; },
+  debugSkyTok(dx = 300, upper = true) { addTok(scrollX + PX + dx, upper ? JET_ROW_HI : JET_ROW_LO, true); return tokens.length - 1; },
+  debugTok(x, y) { addTok(scrollX + x, y); return tokens.length - 1; },
   get speed() { return runSpeed; },
   get baseSpeed() { const t = TIERS[ride]; return t.speed + Math.min(t.gain, meters * t.rate); },
   get best() { return best; },
@@ -3971,8 +3928,8 @@ window.__game = {
   forceEvent(id) { const e = EVENTS.find(x => x.id === id); if (!e) return false; startEvent(e); return true; },
   debugClear() {
     obstacles = []; tokens = []; vehicles = []; powerups = [];
+    jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
     nextSpawnX = scrollX + 6000; nextVehicleX = scrollX + 6000; nextMagnetX = scrollX + 6000; nextJetX = scrollX + 6000;
-    magnetT = 0; jetT = 0; jetDrop = false; jetLane = 0; jetVY = 0; nextSkyX = 0; skyLastLane = -1; skyRun = 0;
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
   get debrisOn() { return !!weather.debris; },
