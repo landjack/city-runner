@@ -104,57 +104,13 @@ const inRect = (px, py, x, y, w, h) => px >= x && px <= x + w && py >= y && py <
    存档
 ============================================================ */
 const SAVE_KEY = 'cityrunner.v1';
-/* 通勤商店 · 永久升级：6 项 × 3 级，默认全 0 级（不购买时行为与旧版完全一致） */
-const UP_MAX = 3;
-const UPGRADES = [
-  { id: 'magnet', name: '磁力线圈', costs: [60, 140, 260], effects: [1, 2, 3] },
-  { id: 'jet', name: '背包燃料', costs: [80, 180, 320], effects: [1, 2, 3] },
-  { id: 'shield', name: '防撞护盾', costs: [100, 220, 380], effects: [1, 2, 3] },
-  { id: 'veh', name: '座驾快线', costs: [50, 120, 220], effects: [120, 240, 360] },
-  { id: 'pickup', name: '金币磁吸', costs: [70, 150, 280], effects: [40, 70, 100] },
-  { id: 'start', name: '开场磁力', costs: [50, 110, 200], effects: [1.5, 3, 4.5] }
-];
-const store = { best: {}, bestAll: 0, bestScore: {}, bestWeather: {}, tokens: 0, skin: 0, char: 'boy', weather: 'sunny', city: 'guangzhou', muted: false, missions: [], upgrades: { magnet: 0, jet: 0, shield: 0, veh: 0, pickup: 0, start: 0 } };
-function normalizeUpgrades() {
-  if (!store.upgrades || typeof store.upgrades !== 'object') store.upgrades = {};
-  for (const u of UPGRADES) {
-    const v = store.upgrades[u.id];
-    if (!Number.isInteger(v) || v < 0) store.upgrades[u.id] = 0;
-    else if (v > UP_MAX) store.upgrades[u.id] = UP_MAX;
-  }
-}
-const upgradeLevel = id => { const v = store.upgrades ? store.upgrades[id] : 0; return Number.isInteger(v) ? clamp(v, 0, UP_MAX) : 0; };
-const upgradeValFor = (id, lv) => { const u = UPGRADES.find(x => x.id === id); return u && lv > 0 ? u.effects[Math.min(lv, UP_MAX) - 1] : 0; };
-const upgradeVal = id => upgradeValFor(id, upgradeLevel(id));
-function upgradeEffectText(id, lv) {
-  if (lv <= 0) return '未购买';
-  const v = upgradeValFor(id, lv);
-  if (id === 'magnet') return `吸铁石 ${10 + v} 秒`;
-  if (id === 'jet') return `背包飞行 ${10 + v} 秒`;
-  if (id === 'shield') return `开局护盾 ${v} 层`;
-  if (id === 'veh') return `座驾间隔 −${v}px`;
-  if (id === 'pickup') return `自动吸币 ${v}px`;
-  if (id === 'start') return `开场吸铁石 ${v} 秒`;
-  return '';
-}
-function shopHasAffordable() { return UPGRADES.some(u => { const lv = upgradeLevel(u.id); return lv < UP_MAX && store.tokens >= u.costs[lv]; }); }
-function tryBuyUpgrade(id) {
-  const u = UPGRADES.find(x => x.id === id); if (!u) return false;
-  const now = performance.now(), lv = upgradeLevel(id);
-  if (lv >= UP_MAX) { shopMsg = { text: `${u.name} 已满级`, until: now + 1300, color: '#7a8e8e' }; sfx('deny'); return false; }
-  const cost = u.costs[lv];
-  if (store.tokens < cost) { shopMsg = { text: `金币不足 · 还差 ${cost - store.tokens} 金币`, until: now + 1300, color: '#b3552f' }; sfx('deny'); return false; }
-  store.tokens -= cost; store.upgrades[id] = lv + 1; persist();
-  shopMsg = { text: `${u.name} 升到 Lv.${lv + 1} · ${upgradeEffectText(id, lv + 1)}`, until: now + 1700, color: '#2c7a4b' };
-  sfx('unlock');
-  return true;
-}
-function openShop() { shopOpen = true; shopMsg = { text: '', until: 0 }; sfx('select'); }
-function closeShop() { shopOpen = false; sfx('select'); }
+/* 金币为跨局钱包余额：仅用于结算时花 100 金币原地复活（每局 1 次） */
+const store = { best: {}, bestAll: 0, bestScore: {}, bestWeather: {}, tokens: 0, skin: 0, char: 'boy', weather: 'sunny', city: 'guangzhou', muted: false, missions: [] };
 try {
   const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
   if (raw && typeof raw === 'object') {
     Object.assign(store, raw);
+    delete store.upgrades; // 通勤商店已删除：旧存档里的升级字段直接丢弃
     if (!store.best) store.best = {};
     if (!store.bestScore || typeof store.bestScore !== 'object') store.bestScore = {};
     if (!store.bestWeather || typeof store.bestWeather !== 'object') store.bestWeather = {};
@@ -165,7 +121,6 @@ try {
     if (!SKIN_OK(store.skin)) store.skin = 0;
   }
 } catch (e) {}
-normalizeUpgrades();
 function SKIN_OK(i) { return Number.isInteger(i) && i >= 0 && i < 4; }
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(store)); } catch (e) {} }
 
@@ -213,7 +168,6 @@ function sfx(kind) {
   else if (kind === 'jet') { tone(240, 760, 0.18, 'sawtooth', 0.055); tone(520, 1280, 0.22, 'triangle', 0.06, 0.07); tone(900, 1800, 0.24, 'sine', 0.05, 0.17); }
   else if (kind === 'jetOff') { tone(760, 200, 0.28, 'sine', 0.05); tone(420, 140, 0.3, 'triangle', 0.035, 0.05); }
   else if (kind === 'deny') { tone(320, 200, 0.13, 'square', 0.045); tone(200, 150, 0.12, 'triangle', 0.04, 0.09); }
-  else if (kind === 'shieldBreak') { tone(980, 260, 0.2, 'triangle', 0.085); tone(420, 150, 0.24, 'square', 0.05, 0.04); }
   else if (kind === 'revive') { tone(520, 780, 0.1, 'triangle', 0.07); tone(780, 1040, 0.1, 'triangle', 0.07, 0.09); tone(1040, 1560, 0.18, 'sine', 0.06, 0.18); }
 }
 
@@ -708,9 +662,8 @@ let runTime = 0, diffStage = 0;              // 本局用时与难度阶段
 let hitInv = 0, wrecks = [], bails = 0, lastBail = 0; // 撞掉座驾后的短暂无敌 / 被撞飞的座驾
 let nextVehicleX = 900, vPlan = [1, 2, 3];
 /* 金币经济：结算复活（100 金币，每局 1 次）/ 防撞护盾 */
-const REVIVE_COST = 100, REVIVE_INV = 2.5, SHIELD_INV = 1.35;
-let shields = 0, runSpent = 0, reviveUsed = false, diedRide = 0;
-let shopOpen = false, shopMsg = { text: '', until: 0, color: '#b3552f' };
+const REVIVE_COST = 100, REVIVE_INV = 2.5;
+let runSpent = 0, reviveUsed = false, diedRide = 0;
 /* 吸铁石道具：随机出现在高空（需二段跳才够得着），吃到后 10 秒自动吸附附近金币 */
 const MAGNET_DUR = 10, MAGNET_RANGE = 300, MAGNET_PULL = 980, MAGNET_GRAB = 44, MAGNET_H = 252;
 let magnetT = 0;
@@ -736,6 +689,11 @@ const scroll = { cloud: 0, far: 0, lm: 0, near: 0, road: 0 };
 if (!WEATHER_MAP[store.weather]) store.weather = 'sunny';
 let weatherId = store.weather;
 let weather = WEATHER_MAP[weatherId];
+/* 局内天气随机变化：每种天气至少保持 20 秒（随机 20–38 秒），不连续重复同一种 */
+const WEATHER_HOLD_MIN = 20, WEATHER_HOLD_MAX = 38;
+let weatherHold = rand(WEATHER_HOLD_MIN, WEATHER_HOLD_MAX);
+let weatherLocked = false, weatherChanges = 0;
+let weatherNotice = { text: '', t: 0 };
 const stormFx = { flash: 0, bolt: 0, seed: 1, nextBolt: 2.4 };
 
 /* 连击 / 擦身 / 通勤分 / 天气倍率 / 通勤高峰事件 / 缓冲与减速 */
@@ -1048,9 +1006,8 @@ function spawnVehicle(x, want) {
   const vx = x + 36;
   vehicles.push({ x: vx, y: GROUND - 50, tier: t, got: false, ph: Math.random() * TAU });
   const after = Math.max(600, Math.max(curSpeed(), TIERS[t].speed) * 1.32);
-  const rush = upgradeVal('veh');   // 通勤商店「座驾快线」：缩短下一次座驾出现间隔
-  if (eventId === 'jam') nextVehicleX = vx + Math.max(380, 760 - rush) + rand(-60, 100);
-  else nextVehicleX = vx + Math.max(620, 1700 - rush) + rand(-80, 160);
+  if (eventId === 'jam') nextVehicleX = vx + Math.max(380, 760) + rand(-60, 100);
+  else nextVehicleX = vx + Math.max(620, 1700) + rand(-80, 160);
   return vx + after;
 }
 /* ---------- 通勤高峰事件 ---------- */
@@ -1117,8 +1074,7 @@ function resetRun() {
   nextSpawnX = 610; nextVehicleX = 900; vPlan = [1, 2, 3];
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
   dropKind = 'magnet'; dropT = rand(DROP_FIRST[0], DROP_FIRST[1]); dropPending = false;
-  // 金币经济：商店升级带来的开局状态与复活次数
-  shields = upgradeVal('shield'); runSpent = 0; reviveUsed = false; diedRide = 0;
+  runSpent = 0; reviveUsed = false; diedRide = 0;
   ride = 0; crashedRide = 0; maxRide = 0; zoom = 1; zoomTarget = 1; runSpeed = TIERS[0].speed;
   runTime = 0; diffStage = 0; hitInv = 0; wrecks = []; bails = 0; lastBail = 0;
   combo = 0; comboBest = 0; comboShownMult = 1; nearMiss = 0; smashCount = 0; score = 0; smashSlow = 0; jumpBuf = 0;
@@ -1127,7 +1083,8 @@ function resetRun() {
   jumpsUsed = 0; dblCount = 0; runTokens = 0; runBonus = 0; missionDoneCount = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   shake = 0; overAt = 0; overReason = ''; newBest = false; jumpFlash = 0; landFlash = 0; hintTimer = 4.8; newSkinName = '';
-  stormFx.flash = 0; stormFx.bolt = 0; stormFx.nextBolt = rand(1.8, 3.2);
+  applyWeather(WEATHER_MAP[store.weather] ? store.weather : 'sunny', true);
+  weatherNotice = { text: '', t: 0 };
   unlockedBefore = SKINS.filter((s, i) => skinUnlocked(i)).length;
   // 开场引导：三枚金币
   addTok(250, GROUND - 30); addTok(290, GROUND - 30); addTok(330, GROUND - 30);
@@ -1139,9 +1096,6 @@ function startRun() {
   resetRun();
   userPaused = false;
   state = 'playing';
-  // 开场磁力：商店升级，开局自带吸铁石
-  const startMag = upgradeVal('start');
-  if (startMag > 0) { magnetT = startMag; sfx('magnet'); }
   sfx('jump');
   if (weather.debris) {
     popText('台风天 · 当心迎面吹来的杂物', PX + 120, GROUND - 252, '#fffdf2', 15.5);
@@ -1161,10 +1115,12 @@ function goMenu() {
   state = 'menu'; obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0;
   dropKind = 'magnet'; dropT = 0; dropPending = false;
-  shields = 0; reviveUsed = false; shopOpen = false;
+  reviveUsed = false;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; hitInv = 0; wrecks = [];
   eventId = ''; eventName = ''; userPaused = false; jumpBuf = 0; smashSlow = 0;
+  applyWeather(WEATHER_MAP[store.weather] ? store.weather : 'sunny', true);
+  weatherNotice = { text: '', t: 0 };
   hideToast();
   best = bestOf(cityId);
 }
@@ -1255,18 +1211,6 @@ function tryRevive() {
   popText(`−${REVIVE_COST} 金币 · 2.5 秒无敌继续跑`, PX + 108, bird.y - 126, '#fffdf2', 13.5);
   return true;
 }
-/* 防撞护盾：抵消一次碰撞（不掉座驾、不结束），短暂无敌 */
-function absorbHit(ob) {
-  shields = Math.max(0, shields - 1);
-  hitInv = Math.max(hitInv, SHIELD_INV);
-  ob.passed = true; ob.phased = true;
-  shake = Math.max(shake, 8);
-  sfx('shieldBreak');
-  burst(PX + 6, bird.y - 30, 18, ['#bfeaff', '#ffffff', '#8fd8ff'], 210, 3.8);
-  popText('护盾抵消！', PX + 108, bird.y - 152, '#bfeaff', 22);
-  popText(`还剩 ${shields} 层护盾`, PX + 108, bird.y - 122, '#fffdf2', 13);
-}
-
 /* ---------- 碰撞 ---------- */
 function overlap(ax, ay, aw, ah, bx, by, bw, bh) {
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
@@ -1330,6 +1274,11 @@ function update(dt) {
   if (landFlash > 0) landFlash -= dt;
   if (state === 'playing') {
     runTime += dt;
+    if (weatherNotice.t > 0) weatherNotice.t = Math.max(0, weatherNotice.t - dt);
+    if (!weatherLocked) {
+      weatherHold -= dt;
+      if (weatherHold <= 0) switchWeatherRandom();
+    }
     hintTimer -= dt;
     if (magnetT > 0) {
       magnetT = Math.max(0, magnetT - dt);
@@ -1459,12 +1408,12 @@ function update(dt) {
     powerups = powerups.filter(p => !p.got && p.x >= scrollX - 90);
     while (vehicles.length && (vehicles[0].x < scrollX - 160 || vehicles[0].got)) vehicles.shift();
 
-    // 金币（吸铁石 / 商店「金币磁吸」）
+    // 金币（吸铁石吸附附近金币）
     const px = scrollX + PX;
     const cx0 = px + 4, cy0 = bird.y - (sliding ? 16 : 26);
     const coinGain = eventId === 'sprint' ? 2 : 1;
     const magnetOn = magnetT > 0;
-    const pullR = magnetOn ? MAGNET_RANGE : upgradeVal('pickup');
+    const pullR = magnetOn ? MAGNET_RANGE : 0;
     const pullBase = magnetOn ? MAGNET_PULL : 460;
     for (const tk of tokens) {
       if (tk.got) continue;
@@ -1501,7 +1450,7 @@ function update(dt) {
         }
         if (pw.kind === 'jet') {
           const wasJet = jetT > 0;
-          const dur = JET_DUR + upgradeVal('jet');
+          const dur = JET_DUR;
           jetT = dur; jetLane = 1;
           if (!wasJet) {
             // 从角色前方开始铺空中两排金币
@@ -1514,7 +1463,7 @@ function update(dt) {
           popText('弹射背包！', PX + 112, bird.y - 150, '#ffb14e', 24);
           popText(`${dur} 秒空中福利层 · 跳=上层 / 滑=下层`, PX + 112, bird.y - 120, '#fffdf2', 13);
         } else {
-          const dur = MAGNET_DUR + upgradeVal('magnet');
+          const dur = MAGNET_DUR;
           magnetT = dur;
           sfx('magnet');
           burst(PX + 4, bird.y - 30, 18, ['#8fe3ff', '#ffffff', '#c9f2ff'], 230, 4);
@@ -1586,8 +1535,7 @@ function update(dt) {
       if (hit) {
         if (hit.type === 'cone' && ride >= 2) smashCone(hit);
         else if (hitInv <= 0) {
-          if (shields > 0) absorbHit(hit);
-          else if (ride > 0) bailRide(); else die('crash');
+          if (ride > 0) bailRide(); else die('crash');
         }
       }
     }
@@ -4766,110 +4714,6 @@ function drawCoinIcon(x, y, r = 11) {
   ctx.beginPath(); ctx.arc(0, 0, r * 0.82, Math.PI * 1.06, Math.PI * 1.42); ctx.stroke();
   ctx.restore();
 }
-/* 护盾图标：浅蓝盾牌 + 十字（HUD / 角色护盾泡 / 商店卡片 / 结算） */
-function drawShieldIcon(x, y, s = 1) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(0, -14); ctx.lineTo(12, -9.2); ctx.lineTo(12, 1.6);
-  ctx.quadraticCurveTo(12, 10.2, 0, 14.6);
-  ctx.quadraticCurveTo(-12, 10.2, -12, 1.6);
-  ctx.lineTo(-12, -9.2); ctx.closePath();
-  ctx.fillStyle = '#bfeaff'; ctx.fill();
-  ctx.strokeStyle = '#153c47'; ctx.lineWidth = 2.4; ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(0, -8.4); ctx.lineTo(7.2, -5.6); ctx.lineTo(7.2, 1.2);
-  ctx.quadraticCurveTo(7.2, 6.2, 0, 9.2);
-  ctx.quadraticCurveTo(-7.2, 6.2, -7.2, 1.2); ctx.lineTo(-7.2, -5.6); ctx.closePath();
-  ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fill();
-  ctx.strokeStyle = '#2f7fa8'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(0, -3.2); ctx.lineTo(0, 5.4); ctx.moveTo(-4.2, 1); ctx.lineTo(4.2, 1); ctx.stroke();
-  ctx.restore();
-}
-/* 通勤商店卡片图标 */
-function drawUpgradeIcon(id, x, y) {
-  if (id === 'magnet') drawMagnetIcon(x, y, 0.8, -0.18);
-  else if (id === 'jet') drawJetpackIcon(x, y - 1, 0.8, 0);
-  else if (id === 'shield') drawShieldIcon(x, y, 0.82);
-  else if (id === 'veh') { ctx.save(); ctx.translate(x, y + 3); ctx.scale(0.42, 0.42); bikeParts(0.5); ctx.restore(); }
-  else if (id === 'pickup') drawCoinIcon(x, y, 12);
-  else { drawMagnetIcon(x - 2, y, 0.72, -0.18); drawSparkle(x + 11, y - 10, 4.4, '#ffe16a'); drawSparkle(x - 11, y + 9, 3, '#fff7d6'); }
-}
-/* ---------- 通勤商店面板 ---------- */
-function shopLayout() {
-  const px = 26, py = 36, pw = W - 52, ph = 696;
-  const cw = 170, ch = 152, gx = 12, gy = 10;
-  const x0 = px + (pw - (cw * 2 + gx)) / 2, y0 = py + 96;
-  return {
-    x: px, y: py, w: pw, h: ph,
-    cards: UPGRADES.map((u, i) => ({ id: u.id, x: x0 + (i % 2) * (cw + gx), y: y0 + ((i / 2) | 0) * (ch + gy), w: cw, h: ch })),
-    close: { x: W / 2 - 90, y: py + 610, w: 180, h: 44 }
-  };
-}
-function drawShop() {
-  const S = shopLayout(), now = performance.now();
-  ctx.fillStyle = 'rgba(6,30,40,.74)'; ctx.fillRect(0, 0, W, H);
-  roundRectPath(S.x, S.y + 8, S.w, S.h, 26); ctx.fillStyle = 'rgba(6,26,34,.5)'; ctx.fill();
-  roundRectPath(S.x, S.y, S.w, S.h, 26); ctx.fillStyle = '#fffdf2'; ctx.fill();
-  ctx.strokeStyle = '#153c47'; ctx.lineWidth = 3.2; ctx.stroke();
-  ctx.save(); roundRectPath(S.x, S.y, S.w, S.h, 26); ctx.clip();
-  ctx.fillStyle = city.accent; ctx.fillRect(S.x, S.y, S.w, 10);
-  ctx.restore();
-
-  spaced('通 勤 商 店', W / 2, S.y + 42, 17, '#153a43', 2, 900);
-  drawPill(W / 2 - 112, S.y + 56, 224, 28, 'rgba(23,59,67,.07)', 'rgba(23,59,67,.25)', 1.2);
-  drawCoinIcon(W / 2 - 92, S.y + 70, 8.4);
-  text(`钱包余额 ${store.tokens} 金币 · 升级永久生效`, W / 2 + 8, S.y + 71, 11.2, '#3f5f66', 'center', 800);
-
-  for (const c of S.cards) {
-    const u = UPGRADES.find(x => x.id === c.id);
-    const lv = upgradeLevel(c.id), maxed = lv >= UP_MAX;
-    const cost = maxed ? 0 : u.costs[lv];
-    const afford = !maxed && store.tokens >= cost;
-    ctx.save();
-    if (!maxed && !afford) ctx.globalAlpha = 0.66;
-    roundRectPath(c.x, c.y, c.w, c.h, 14);
-    ctx.fillStyle = maxed ? '#eaf5e4' : (afford ? '#fff7df' : '#f7f0e0'); ctx.fill();
-    ctx.strokeStyle = maxed ? '#8fbf88' : (afford ? '#e8a12a' : '#d6c8a8'); ctx.lineWidth = afford ? 2.4 : 1.8; ctx.stroke();
-    drawUpgradeIcon(c.id, c.x + 27, c.y + 28);
-    text(u.name, c.x + 50, c.y + 25, 13.5, '#173b43', 'left', 900);
-    text(maxed ? 'Lv.3' : `Lv.${lv}/3`, c.x + c.w - 12, c.y + 25, 10.2, '#8a7a4a', 'right', 800);
-    for (let i = 0; i < UP_MAX; i++) {
-      roundRectPath(c.x + 50 + i * 14, c.y + 35, 10, 4.4, 2.2);
-      ctx.fillStyle = i < lv ? '#ffb224' : 'rgba(23,59,67,.16)'; ctx.fill();
-    }
-    text(`当前：${upgradeEffectText(c.id, lv)}`, c.x + 12, c.y + 65, 10.2, '#63787a', 'left', 700);
-    text(maxed ? '已达最高等级' : `下一级：${upgradeEffectText(c.id, lv + 1)}`, c.x + 12, c.y + 83, 10.6, maxed ? '#3f7a48' : '#9a5116', 'left', 800);
-    const bx = c.x + 10, by = c.y + 102, bw = c.w - 20, bh = 40;
-    roundRectPath(bx, by, bw, bh, 12);
-    if (maxed) {
-      ctx.fillStyle = '#d9edd4'; ctx.fill(); ctx.strokeStyle = '#8fbf88'; ctx.lineWidth = 1.6; ctx.stroke();
-      text('已满级', bx + bw / 2, by + bh / 2 + 1, 13.5, '#2f6d3a', 'center', 900);
-    } else if (afford) {
-      ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.strokeStyle = '#153c47'; ctx.lineWidth = 2.2; ctx.stroke();
-      drawCoinIcon(bx + 26, by + bh / 2, 8);
-      text(`升级 · ${cost} 金币`, bx + bw / 2 + 10, by + bh / 2 + 1, 13.5, '#173b43', 'center', 900);
-    } else {
-      ctx.fillStyle = 'rgba(23,59,67,.08)'; ctx.fill(); ctx.strokeStyle = 'rgba(23,59,67,.24)'; ctx.lineWidth = 1.4; ctx.stroke();
-      text(`${cost} 金币`, bx + bw / 2, by + 15, 12.5, '#5d6f70', 'center', 900);
-      text(`还差 ${cost - store.tokens}`, bx + bw / 2, by + 30, 10, '#b3552f', 'center', 800);
-    }
-    ctx.restore();
-    if (afford) {
-      drawPill(c.x + c.w - 54, c.y - 9, 50, 19, '#ff5a4f', '#fffdf2', 1.4);
-      text('可升级', c.x + c.w - 29, c.y + 1, 9.6, '#fffdf2', 'center', 900);
-    }
-  }
-  if (now < shopMsg.until) {
-    ctx.globalAlpha = clamp((shopMsg.until - now) / 260, 0, 1);
-    text(shopMsg.text, W / 2, S.y + 590, 12, shopMsg.color, 'center', 900);
-    ctx.globalAlpha = 1;
-  } else {
-    text('金币来自每局收集 · 点卡片升级，永久生效', W / 2, S.y + 590, 11, '#7f9496', 'center', 700);
-  }
-  drawButton(S.close.x, S.close.y, S.close.w, S.close.h, '返回菜单', { size: 18 });
-}
-
 /* ============================================================
    界面
 ============================================================ */
@@ -4964,7 +4808,7 @@ function drawHUD() {
   const sx = W / 2 - totalW / 2;
   text(ms, sx + mw / 2, 42, bigSize, '#ffffff', 'center', 900, '#143c47', 7);
   text('米', sx + mw + 6 + uw / 2, 48, 19, '#ffe16a', 'center', 900, '#143c47', 5);
-  text(`最佳 ${best} 米`, W / 2, 76, 11, 'rgba(255,255,255,.92)', 'center', 800, 'rgba(10,40,50,.55)', 3);
+  text(`最佳 ${best} 米 · 天气 ${weather.name} ${fmtMult(weather.mult)}`, W / 2, 76, 11, 'rgba(255,255,255,.92)', 'center', 800, 'rgba(10,40,50,.55)', 3);
   text(`难度 ${diffStage + 1} · 得分 ${Math.floor(score)}`, W - 20, 76, 11, '#ffe16a', 'right', 800, 'rgba(10,40,50,.55)', 3);
   drawSoundBtn();
   if (state === 'playing') drawPauseBtn();
@@ -5012,17 +4856,10 @@ function drawHUD() {
     drawPill(jx, jy, jw, jh, 'rgba(52,28,8,.72)', 'rgba(255,196,90,.82)', 1.3);
     ctx.save(); roundRectPath(jx, jy, jw, jh, 13); ctx.clip();
     ctx.fillStyle = 'rgba(255,180,80,.30)';
-    ctx.fillRect(jx, jy, jw * clamp(jetT / (JET_DUR + upgradeVal('jet')), 0, 1), jh);
+    ctx.fillRect(jx, jy, jw * clamp(jetT / JET_DUR, 0, 1), jh);
     ctx.restore();
     drawJetpackIcon(jx + 15, jy + 9, 0.4, -0.22);
     text(`弹射背包 ${jetT.toFixed(1)}s`, jx + 29, jy + 14, 11.5, '#fff1d6', 'left', 800, 'rgba(24,12,4,.7)', 2.5);
-  }
-  // 防撞护盾层数（左下角）
-  if (shields > 0) {
-    const jx = 16, jy = 530, jw = 104, jh = 26;
-    drawPill(jx, jy, jw, jh, 'rgba(7,34,52,.74)', 'rgba(150,230,255,.82)', 1.3);
-    drawShieldIcon(jx + 15, jy + 13, 0.5);
-    text(`护盾 ×${shields}`, jx + 27, jy + 14, 11.5, '#e2f8ff', 'left', 800, 'rgba(6,26,34,.65)', 2.5);
   }
   // 空中福利层操作提示（事件横幅下方）
   if (jetT > 0) {
@@ -5035,7 +4872,7 @@ function drawHUD() {
     drawPill(mx2, my2, mw2, mh2, 'rgba(7,34,52,.72)', 'rgba(140,225,255,.72)', 1.3);
     ctx.save(); roundRectPath(mx2, my2, mw2, mh2, 13); ctx.clip();
     ctx.fillStyle = 'rgba(120,210,255,.28)';
-    ctx.fillRect(mx2, my2, mw2 * clamp(magnetT / (MAGNET_DUR + upgradeVal('magnet')), 0, 1), mh2);
+    ctx.fillRect(mx2, my2, mw2 * clamp(magnetT / MAGNET_DUR, 0, 1), mh2);
     ctx.restore();
     drawMagnetIcon(mx2 + 15, my2 + 13, 0.46, -0.22);
     text(`吸铁石 ${magnetT.toFixed(1)}s`, mx2 + 29, my2 + 14, 11.5, '#e8f9ff', 'left', 800, 'rgba(6,26,34,.65)', 2.5);
@@ -5049,6 +4886,16 @@ function drawHUD() {
     ctx.beginPath(); ctx.moveTo(0, -8); ctx.bezierCurveTo(4.4, -2.6, 6, 0.4, 6, 2.2); ctx.arc(0, 2.2, 6, 0, Math.PI); ctx.bezierCurveTo(-6, 0.4, -4.4, -2.6, 0, -8); ctx.fill();
     ctx.restore();
     text('积水拖速 ×' + STORM_DRAG.toFixed(2), W - 22, 643, 11, '#c9ebff', 'right', 800);
+  }
+  // 天气随机变化提示
+  if (weatherNotice.t > 0) {
+    const a = clamp(weatherNotice.t / 0.5, 0, 1);
+    ctx.globalAlpha = a;
+    ctx.font = `800 12.5px ${FONT}`;
+    const nw = Math.min(W - 40, ctx.measureText(weatherNotice.text).width + 40);
+    drawPill((W - nw) / 2, 196, nw, 28, 'rgba(9,42,54,.84)', '#9fe8ff', 1.4);
+    text(weatherNotice.text, W / 2, 209.5, 12.5, '#fffdf2', 'center', 800);
+    ctx.globalAlpha = 1;
   }
   // 控制按钮
   const pads = [
@@ -5082,7 +4929,6 @@ function menuLayout() {
     weather: WEATHERS.map((w, i) => ({ id: w.id, x: wX0 + i * (wW + wGap), y: 300, w: wW, h: 36 })),
     skin: { x: W / 2 - 140, y: 346, w: 280, h: 32 },
     start: { x: W / 2 - 122, y: 530, w: 244, h: 54 },
-    shop: { x: W / 2 - 105, y: 604, w: 210, h: 32 },
     sound: { x: W - 36, y: 38, r: 18 }
   };
 }
@@ -5146,7 +4992,7 @@ function drawMenu() {
   }
 
   // 天气（按风险从低到高排列，倍率越高通勤分越高）
-  text(`选择天气 · 当前 ${fmtMult(weather.mult)}${weather.drag ? ` · 积水拖速 ×${weather.drag.toFixed(2)}` : ''} · 本天气最佳 ${(store.bestWeather || {})[weatherId] || 0} 米`, W / 2, 291, 10.8, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
+  text(`起始天气 · 当前 ${fmtMult(weather.mult)}${weather.drag ? ` · 积水拖速 ×${weather.drag.toFixed(2)}` : ''} · 局内随机变化（每种至少 20 秒）`, W / 2, 291, 10.5, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
   for (const it of lay.weather) {
     const sel = it.id === weatherId;
     if (sel) {
@@ -5165,7 +5011,7 @@ function drawMenu() {
   drawPill(lay.skin.x, lay.skin.y, lay.skin.w, lay.skin.h, 'rgba(9,42,54,.5)', 'rgba(255,255,255,.32)', 1.5);
   ctx.save(); ctx.translate(lay.skin.x + 27, lay.skin.y + 16); drawHead(0, 0, 8.4, charId, outfit, 0.3); ctx.restore();
   text('造型 · 侧身原版', W / 2 + 6, lay.skin.y + 17, 13.5, '#fff', 'center', 800);
-  text('金币为跨局余额 · 可在下方「通勤商店」升级（永久生效）', W / 2, 389, 10.8, 'rgba(255,255,255,.9)', 'center', 700, 'rgba(10,40,50,.5)', 2.5);
+  text('金币为跨局余额 · 倒地后可花 100 金币原地复活一次', W / 2, 389, 10.8, 'rgba(255,255,255,.9)', 'center', 700, 'rgba(10,40,50,.5)', 2.5);
 
   // 任务面板
   const mx = 36, my = 400, mw = 360, mh = 122;
@@ -5191,24 +5037,11 @@ function drawMenu() {
   ctx.beginPath(); ctx.moveTo(64, 0); ctx.lineTo(80, 0); ctx.moveTo(74, -6); ctx.lineTo(80, 0); ctx.lineTo(74, 6); ctx.stroke();
   ctx.restore();
 
-  // 通勤商店（金币出口）：有买得起的升级时高亮 + 红点
-  {
-    const sh = lay.shop, canBuy = shopHasAffordable();
-    roundRectPath(sh.x, sh.y + 3, sh.w, sh.h, sh.h / 2); ctx.fillStyle = 'rgba(10,40,50,.32)'; ctx.fill();
-    drawPill(sh.x, sh.y, sh.w, sh.h, canBuy ? 'rgba(9,42,54,.86)' : 'rgba(9,42,54,.7)', canBuy ? '#ffd23f' : 'rgba(255,255,255,.36)', canBuy ? 2 : 1.4);
-    drawCoinIcon(sh.x + 24, sh.y + sh.h / 2, 8.6);
-    text(`通勤商店 · 金币 ${store.tokens}`, sh.x + sh.w / 2 + 9, sh.y + sh.h / 2 + 1, 13, canBuy ? '#fff3c4' : '#fffdf2', 'center', 800);
-    if (canBuy) {
-      ctx.fillStyle = '#ff5a4f'; ctx.strokeStyle = '#fffdf2'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(sh.x + sh.w - 8, sh.y + 6, 4.8, 0, TAU); ctx.fill(); ctx.stroke();
-    }
-  }
-
   text(`${c.name}最佳 ${store.best[cityId] || 0} 米 · 全城最佳 ${store.bestAll || 0} 米`, W / 2, 593, 11.5, '#fffdf2', 'center', 800, 'rgba(10,40,50,.55)', 3);
 
   // 操作说明
   drawPill(22, 640, 388, 34, 'rgba(9,42,54,.7)', 'rgba(255,255,255,.25)', 1.2);
-  text('空格开始 · ←→城市 · C角色 · T天气 · B商店 ｜ 手机点选', W / 2, 658, 11, 'rgba(255,255,255,.95)', 'center', 800);
+  text('空格开始 · ←→城市 · C角色 · T天气 ｜ 手机点选', W / 2, 658, 11, 'rgba(255,255,255,.95)', 'center', 800);
 
   if (performance.now() < toast.until) {
     ctx.globalAlpha = clamp((toast.until - performance.now()) / 300, 0, 1);
@@ -5306,7 +5139,6 @@ function render() {
 
   if (state === 'menu') {
     drawMenu();
-    if (shopOpen) drawShop();
   } else {
     // 天空固定在屏幕空间，镜头拉远时露出更多天空
     drawSky();
@@ -5402,20 +5234,6 @@ function render() {
       ctx.beginPath(); ctx.arc(PX, cy, 36, 0, TAU); ctx.stroke();
       ctx.restore();
       text('无敌', PX, cy - 48, 11.5, '#ffe16a', 'center', 900, 'rgba(12,48,58,.8)', 3);
-    }
-    // 防撞护盾：角色周身浅蓝护盾泡 + 盾牌徽标
-    if (state === 'playing' && shields > 0) {
-      const sy = bird.y - 32;
-      const sp = 0.5 + 0.5 * Math.sin(time * 5.2);
-      ctx.save();
-      ctx.fillStyle = `rgba(150,232,255,${(0.07 + sp * 0.05).toFixed(3)})`;
-      ctx.strokeStyle = `rgba(160,238,255,${(0.62 + sp * 0.26).toFixed(3)})`; ctx.lineWidth = 2.3;
-      ctx.beginPath(); ctx.arc(PX, sy, 39 + Math.sin(time * 4.6) * 1.4, 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(PX - 5, sy - 3, 30, Math.PI * 1.08, Math.PI * 1.5); ctx.stroke();
-      ctx.restore();
-      drawShieldIcon(PX + 32, sy - 28, 0.52);
-      if (shields > 1) text('×' + shields, PX + 43, sy - 21, 11, '#dcf7ff', 'left', 900, 'rgba(6,26,34,.72)', 2.6);
     }
     // 弹射背包生效：背包贴背 + 喷口尾焰 + 暖色光晕
     if (state === 'playing' && jetT > 0) {
@@ -5518,10 +5336,27 @@ function selectChar(id) {
   store.char = id; persist(); sfx('select');
 }
 function cycleChar() { selectChar(store.char === 'boy' ? 'girl' : 'boy'); }
+function applyWeather(id, resetHold = true) {
+  const def = WEATHER_MAP[id]; if (!def) return false;
+  weatherId = id; weather = def;
+  stormFx.flash = 0; stormFx.bolt = 0; stormFx.nextBolt = rand(1.8, 3.2);
+  if (resetHold) weatherHold = rand(WEATHER_HOLD_MIN, WEATHER_HOLD_MAX);
+  return true;
+}
+/* 局内随机换天气：不重复当前天气，每种新天气至少保持 20 秒（20–38 秒） */
+function switchWeatherRandom() {
+  const pool = WEATHER_IDS.filter(id => id !== weatherId);
+  const id = pool[(Math.random() * pool.length) | 0];
+  applyWeather(id, true);
+  weatherChanges++;
+  weatherNotice = { text: `天气变化 · ${weather.name} ×${weather.mult.toFixed(2)}`, t: 2.6 };
+  sfx(id === 'storm' || id === 'typhoon' ? 'thunder' : 'select');
+  return id;
+}
 function selectWeather(id) {
   if (!WEATHER_MAP[id] || id === weatherId) return;
-  weatherId = id; weather = WEATHER_MAP[id]; store.weather = id;
-  stormFx.flash = 0; stormFx.bolt = 0; stormFx.nextBolt = rand(1.8, 3.2);
+  applyWeather(id, true);
+  store.weather = id;
   persist(); sfx('select');
   toastMsg(`${WEATHER_MAP[id].name} · 通勤分 ${fmtMult(WEATHER_MAP[id].mult)}${WEATHER_MAP[id].drag ? ` · 积水拖速 ×${WEATHER_MAP[id].drag.toFixed(2)}` : ''}`);
 }
@@ -5534,14 +5369,6 @@ canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   unlockAudio();
   const p = getPos(e);
-  // 通勤商店面板打开时，只响应卡片 / 返回按钮；点面板外关闭
-  if (state === 'menu' && shopOpen) {
-    const S = shopLayout();
-    if (inRect(p.x, p.y, S.close.x, S.close.y, S.close.w, S.close.h)) { closeShop(); return; }
-    for (const c of S.cards) if (inRect(p.x, p.y, c.x, c.y, c.w, c.h)) { tryBuyUpgrade(c.id); return; }
-    if (!inRect(p.x, p.y, S.x, S.y, S.w, S.h)) closeShop();
-    return;
-  }
   if (Math.hypot(p.x - (W - 36), p.y - 38) <= 24) { toggleMute(); return; }
   if (state === 'playing' && Math.hypot(p.x - (W - 84), p.y - 38) <= 24) { togglePause(); return; }
   if (state === 'playing' && userPaused) {
@@ -5559,7 +5386,6 @@ canvas.addEventListener('pointerdown', (e) => {
     for (const it of lay.chars) if (inRect(p.x, p.y, it.x, it.y, it.w, it.h)) { selectChar(it.id); return; }
     for (const it of lay.weather) if (inRect(p.x, p.y, it.x, it.y, it.w, it.h)) { selectWeather(it.id); return; }
     if (inRect(p.x, p.y, lay.skin.x, lay.skin.y, lay.skin.w, lay.skin.h)) { cycleSkin(); return; }
-    if (inRect(p.x, p.y, lay.shop.x, lay.shop.y, lay.shop.w, lay.shop.h)) { openShop(); return; }
     if (inRect(p.x, p.y, lay.start.x - 8, lay.start.y - 8, lay.start.w + 16, lay.start.h + 16)) { startRun(); return; }
     return;
   }
@@ -5587,16 +5413,11 @@ canvas.addEventListener('pointerup', endSlidePointer);
 canvas.addEventListener('pointercancel', endSlidePointer);
 window.addEventListener('keydown', (e) => {
   const code = e.code;
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'KeyR', 'KeyM', 'KeyP', 'KeyW', 'KeyS', 'KeyC', 'KeyT', 'KeyB', 'KeyV', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].includes(code)) e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'KeyR', 'KeyM', 'KeyP', 'KeyW', 'KeyS', 'KeyC', 'KeyT', 'KeyV', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].includes(code)) e.preventDefault();
   if (code === 'KeyM') { if (!e.repeat) toggleMute(); return; }
   if (e.repeat) return;
   unlockAudio();
-  if (state === 'menu' && shopOpen) {
-    if (code === 'Escape' || code === 'KeyB') closeShop();
-    return;
-  }
   if (state === 'menu') {
-    if (code === 'KeyB') { openShop(); return; }
     if (code === 'Space' || code === 'Enter' || code === 'ArrowUp' || code === 'KeyW') { startRun(); return; }
     if (code === 'ArrowLeft') { cycleCity(-1); return; }
     if (code === 'ArrowRight') { cycleCity(1); return; }
@@ -5660,18 +5481,11 @@ window.__game = {
   get tokens() { return store.tokens; },
   get runTokens() { return runTokens; },
   get coins() { return store.tokens; },
-  get upgrades() { return Object.assign({}, store.upgrades); },
-  get upgradeSpec() { return UPGRADES.map(u => ({ id: u.id, name: u.name, costs: u.costs.slice(), effects: u.effects.slice() })); },
-  get shopOpen() { return shopOpen; },
   get runSpent() { return runSpent; },
-  get shields() { return shields; },
   get reviveUsed() { return reviveUsed; },
-  get reviveSpec() { return { cost: REVIVE_COST, inv: REVIVE_INV, shieldInv: SHIELD_INV }; },
-  upgradeLevel, openShop, closeShop, tryBuyUpgrade, tryRevive,
+  get reviveSpec() { return { cost: REVIVE_COST, inv: REVIVE_INV }; },
+  tryRevive,
   debugSetCoins(n) { store.tokens = Math.max(0, Math.round(+n || 0)); persist(); return store.tokens; },
-  debugSetShields(n) { shields = Math.max(0, n | 0); return shields; },
-  debugSetUpgrade(id, lv) { const u = UPGRADES.find(x => x.id === id); if (!u) return -1; store.upgrades[id] = clamp(lv | 0, 0, UP_MAX); persist(); return store.upgrades[id]; },
-  debugResetUpgrades() { for (const u of UPGRADES) store.upgrades[u.id] = 0; persist(); return true; },
   get cityId() { return cityId; },
   get bird() { return { y: bird.y, vy: bird.vy, jumps: jumpsUsed, sliding }; },
   get obstacles() { return obstacles.map(o => ({ id: o.id, x: o.x, y: o.y, air: !!o.air, dk: o.dk, type: o.type, mk: o.mk || '', dir: o.dir || 0, w: o.w, passed: o.passed, smashed: !!o.smashed, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
@@ -5723,6 +5537,13 @@ window.__game = {
   get vehicles() { return vehicles.map(v => ({ x: v.x, y: v.y, tier: v.tier, got: v.got })); },
   get weatherId() { return weatherId; },
   get weathers() { return WEATHER_IDS.slice(); },
+  get weatherHold() { return +weatherHold.toFixed(3); },
+  get weatherHoldRange() { return [WEATHER_HOLD_MIN, WEATHER_HOLD_MAX]; },
+  get weatherLocked() { return weatherLocked; },
+  get weatherChanges() { return weatherChanges; },
+  get weatherNotice() { return { text: weatherNotice.text, t: +weatherNotice.t.toFixed(2) }; },
+  debugLockWeather(v = true) { weatherLocked = !!v; return weatherLocked; },
+  debugSetWeatherHold(t) { weatherHold = Math.max(0, +t || 0); return weatherHold; },
   get lightning() { return { flash: stormFx.flash, bolt: stormFx.bolt }; },
   get difficulty() { return { level: Math.round(diffLevel()), time: +runTime.toFixed(2), speedBoost: +timeBoost().toFixed(3), gap: +gapFactor().toFixed(3), stage: diffStage, maxStage: 4, nextEventAt: +nextEventMeters.toFixed(1), event: eventId }; },
   get combo() { return combo; },
