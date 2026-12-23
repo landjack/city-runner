@@ -5161,10 +5161,10 @@ function drawMenu() {
     text(fmtMult(WEATHER_MAP[it.id].mult), it.x + 45, it.y + 26, 10, sel ? '#7a4a10' : '#ffe16a', 'center', 800);
   }
 
-  // 造型（参考图贴图直出）
+  // 造型（侧身矢量原版，固定）
   drawPill(lay.skin.x, lay.skin.y, lay.skin.w, lay.skin.h, 'rgba(9,42,54,.5)', 'rgba(255,255,255,.32)', 1.5);
   ctx.save(); ctx.translate(lay.skin.x + 27, lay.skin.y + 16); drawHead(0, 0, 8.4, charId, outfit, 0.3); ctx.restore();
-  text('造型 · 参考图原版', W / 2 + 6, lay.skin.y + 17, 13.5, '#fff', 'center', 800);
+  text('造型 · 侧身原版', W / 2 + 6, lay.skin.y + 17, 13.5, '#fff', 'center', 800);
   text('金币为跨局余额 · 可在下方「通勤商店」升级（永久生效）', W / 2, 389, 10.8, 'rgba(255,255,255,.9)', 'center', 700, 'rgba(10,40,50,.5)', 2.5);
 
   // 任务面板
