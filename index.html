@@ -212,11 +212,9 @@ function sfx(kind) {
   else if (kind === 'magnetOff') tone(620, 240, 0.2, 'sine', 0.045);
   else if (kind === 'jet') { tone(240, 760, 0.18, 'sawtooth', 0.055); tone(520, 1280, 0.22, 'triangle', 0.06, 0.07); tone(900, 1800, 0.24, 'sine', 0.05, 0.17); }
   else if (kind === 'jetOff') { tone(760, 200, 0.28, 'sine', 0.05); tone(420, 140, 0.3, 'triangle', 0.035, 0.05); }
-  else if (kind === 'buy') { tone(1320, 1760, 0.07, 'triangle', 0.06); tone(1760, 2200, 0.1, 'sine', 0.055, 0.07); }
   else if (kind === 'deny') { tone(320, 200, 0.13, 'square', 0.045); tone(200, 150, 0.12, 'triangle', 0.04, 0.09); }
   else if (kind === 'shieldBreak') { tone(980, 260, 0.2, 'triangle', 0.085); tone(420, 150, 0.24, 'square', 0.05, 0.04); }
   else if (kind === 'revive') { tone(520, 780, 0.1, 'triangle', 0.07); tone(780, 1040, 0.1, 'triangle', 0.07, 0.09); tone(1040, 1560, 0.18, 'sine', 0.06, 0.18); }
-  else if (kind === 'buffOff') tone(560, 210, 0.18, 'sine', 0.04);
 }
 
 /* ---------- 背景轻音乐：WebAudio 实时合成的原创小调，无任何外部音频素材 ---------- */
@@ -709,10 +707,9 @@ let zoom = 1, zoomTarget = 1;
 let runTime = 0, diffStage = 0;              // 本局用时与难度阶段
 let hitInv = 0, wrecks = [], bails = 0, lastBail = 0; // 撞掉座驾后的短暂无敌 / 被撞飞的座驾
 let nextVehicleX = 900, vPlan = [1, 2, 3];
-/* 金币经济：结算复活 / 局内自动贩卖机 / 护盾与金币双倍增益 */
-const REVIVE_COST = 24, REVIVE_INV = 2.5, VEND_COST = 12, VEND_DUR = 8, SHIELD_INV = 1.35;
-let shields = 0, coinBuffT = 0, runSpent = 0, reviveUsed = false, diedRide = 0;
-let vending = [], nextVendX = 0, vendSeq = 0;
+/* 金币经济：结算复活（100 金币，每局 1 次）/ 防撞护盾 */
+const REVIVE_COST = 100, REVIVE_INV = 2.5, SHIELD_INV = 1.35;
+let shields = 0, runSpent = 0, reviveUsed = false, diedRide = 0;
 let shopOpen = false, shopMsg = { text: '', until: 0, color: '#b3552f' };
 /* 吸铁石道具：随机出现在高空（需二段跳才够得着），吃到后 10 秒自动吸附附近金币 */
 const MAGNET_DUR = 10, MAGNET_RANGE = 300, MAGNET_PULL = 980, MAGNET_GRAB = 44, MAGNET_H = 252;
@@ -950,7 +947,7 @@ function spawnDrop() {
   sfx('drop');
 }
 /* 高空增益到期后才起算下一件的冷却；只有空投件被吃后 dropT 为 0，
-   其它来源（开场磁力 / 贩卖机 / 调试投放）到期不会打断已有倒计时 */
+   其它来源（开场磁力 / 调试投放）到期不会打断已有倒计时 */
 function armDropCooldown() {
   if (!dropPending && dropT <= 0) dropT = rand(DROP_CD[0], DROP_CD[1]);
 }
@@ -1111,16 +1108,6 @@ function fillWorld() {
       nextSpawnX = endX + rest;
     }
   }
-  // 自动贩卖机：放在已铺好的障碍后方的空位，并在其后留 150px 空档
-  let vguard = 0;
-  while (nextVendX < reach && vguard++ < 2) {
-    let maxEnd = scrollX + 100;
-    for (const ob of obstacles) { const e2 = ob.x + ob.w; if (e2 > maxEnd) maxEnd = e2; }
-    const vx = Math.max(nextVendX, maxEnd + 150);
-    vending.push({ x: vx, y: GROUND, got: false, ph: Math.random() * TAU });
-    nextVendX = vx + rand(4000, 5600);
-    nextSpawnX = Math.max(nextSpawnX, vx + 150);
-  }
 }
 
 /* ---------- 跑局流程 ---------- */
@@ -1130,9 +1117,8 @@ function resetRun() {
   nextSpawnX = 610; nextVehicleX = 900; vPlan = [1, 2, 3];
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
   dropKind = 'magnet'; dropT = rand(DROP_FIRST[0], DROP_FIRST[1]); dropPending = false;
-  // 金币经济：商店升级带来的开局状态、自动贩卖机与复活次数
-  shields = upgradeVal('shield'); coinBuffT = 0; runSpent = 0; reviveUsed = false; diedRide = 0;
-  vending = []; nextVendX = 1500 + rand(0, 700); vendSeq = 0;
+  // 金币经济：商店升级带来的开局状态与复活次数
+  shields = upgradeVal('shield'); runSpent = 0; reviveUsed = false; diedRide = 0;
   ride = 0; crashedRide = 0; maxRide = 0; zoom = 1; zoomTarget = 1; runSpeed = TIERS[0].speed;
   runTime = 0; diffStage = 0; hitInv = 0; wrecks = []; bails = 0; lastBail = 0;
   combo = 0; comboBest = 0; comboShownMult = 1; nearMiss = 0; smashCount = 0; score = 0; smashSlow = 0; jumpBuf = 0;
@@ -1175,7 +1161,7 @@ function goMenu() {
   state = 'menu'; obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0;
   dropKind = 'magnet'; dropT = 0; dropPending = false;
-  shields = 0; coinBuffT = 0; reviveUsed = false; vending = []; shopOpen = false;
+  shields = 0; reviveUsed = false; shopOpen = false;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; hitInv = 0; wrecks = [];
   eventId = ''; eventName = ''; userPaused = false; jumpBuf = 0; smashSlow = 0;
@@ -1227,7 +1213,7 @@ function die(reason) {
   if (state !== 'playing') return;
   state = 'over'; overAt = performance.now(); overReason = reason || 'crash'; bird.dead = true;
   if ((magnetT > 0 || jetT > 0) && !dropPending && dropT <= 0) dropT = rand(DROP_MISS[0], DROP_MISS[1]);
-  magnetT = 0; jetT = 0; coinBuffT = 0; clearSkyCoins();
+  magnetT = 0; jetT = 0; clearSkyCoins();
   diedRide = ride; crashedRide = ride; ride = 0; hitInv = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   jumpBuf = 0; smashSlow = 0; userPaused = false;
@@ -1247,7 +1233,7 @@ function die(reason) {
   refreshMissionsAfterRun();
   persist();
 }
-/* 结算复活：花 24 金币原地续跑（每局 1 次） */
+/* 结算复活：花 100 金币原地续跑（每局 1 次） */
 function tryRevive() {
   if (state !== 'over' || reviveUsed) return false;
   if (store.tokens < REVIVE_COST) { sfx('deny'); return false; }
@@ -1268,13 +1254,6 @@ function tryRevive() {
   popText('原地复活！', PX + 108, bird.y - 156, '#ffe16a', 26);
   popText(`−${REVIVE_COST} 金币 · 2.5 秒无敌继续跑`, PX + 108, bird.y - 126, '#fffdf2', 13.5);
   return true;
-}
-/* 自动贩卖机：12 金币换 8 秒增益，按 吸铁石 → 金币双倍 → 护盾 +1 循环 */
-function applyVendBuff() {
-  const kind = vendSeq++ % 3;
-  if (kind === 0) { magnetT = Math.max(magnetT, VEND_DUR); return `吸铁石 ${VEND_DUR} 秒`; }
-  if (kind === 1) { coinBuffT = Math.max(coinBuffT, VEND_DUR); return `金币双倍 ${VEND_DUR} 秒`; }
-  shields++; return '护盾 +1 层';
 }
 /* 防撞护盾：抵消一次碰撞（不掉座驾、不结束），短暂无敌 */
 function absorbHit(ob) {
@@ -1365,10 +1344,6 @@ function update(dt) {
         clearSkyCoins();
         armDropCooldown();
       }
-    }
-    if (coinBuffT > 0) {
-      coinBuffT = Math.max(0, coinBuffT - dt);
-      if (coinBuffT === 0) sfx('buffOff');
     }
     // 高空补给空投：没有任何高空增益生效时才推进倒计时；提前 DROP_LEAD 秒摆到前方做落点预告
     if (!dropPending && dropT > 0 && magnetT <= 0 && jetT <= 0) {
@@ -1482,14 +1457,12 @@ function update(dt) {
       dropT = rand(DROP_MISS[0], DROP_MISS[1]);
     }
     powerups = powerups.filter(p => !p.got && p.x >= scrollX - 90);
-    vending = vending.filter(v => !v.got && v.x >= scrollX - 120);
     while (vehicles.length && (vehicles[0].x < scrollX - 160 || vehicles[0].got)) vehicles.shift();
 
-    // 金币（吸铁石 / 商店「金币磁吸」/ 贩卖机金币双倍）
+    // 金币（吸铁石 / 商店「金币磁吸」）
     const px = scrollX + PX;
     const cx0 = px + 4, cy0 = bird.y - (sliding ? 16 : 26);
-    let coinGain = eventId === 'sprint' ? 2 : 1;
-    if (coinBuffT > 0) coinGain *= 2;
+    const coinGain = eventId === 'sprint' ? 2 : 1;
     const magnetOn = magnetT > 0;
     const pullR = magnetOn ? MAGNET_RANGE : upgradeVal('pickup');
     const pullBase = magnetOn ? MAGNET_PULL : 460;
@@ -1571,27 +1544,6 @@ function update(dt) {
           burst(sx, sy, 8, [city.accent, '#ffffff'], 130, 3);
           popText('+3 金币', sx, sy - 28, '#fff3c4', 16);
         }
-      }
-    }
-    // 自动贩卖机：跑过机身即自动购买（12 金币换 8 秒增益；跳过去则不买）
-    for (const vd of vending) {
-      if (vd.got) continue;
-      if (Math.abs(vd.x - (px + 4)) < 30 && bird.y > GROUND - 68) {
-        vd.got = true;
-        const sxv = vd.x - scrollX;
-        if (store.tokens >= VEND_COST) {
-          store.tokens -= VEND_COST; runSpent += VEND_COST;
-          const buffMsg = applyVendBuff();
-          sfx('buy');
-          burst(sxv, GROUND - 44, 16, ['#ffd23f', '#fff7e6', '#ffb14e'], 190, 3.6);
-          popText(`自动贩卖机 −${VEND_COST} 金币`, PX + 110, bird.y - 154, '#ffe16a', 18);
-          popText(buffMsg, PX + 110, bird.y - 126, '#fffdf2', 13.5);
-        } else {
-          sfx('deny');
-          popText('金币不足', PX + 110, bird.y - 154, '#ffb14e', 18);
-          popText(`还差 ${VEND_COST - store.tokens} 金币 · 这台没买`, PX + 110, bird.y - 126, '#fffdf2', 13);
-        }
-        persist();
       }
     }
     // 越过障碍：连击 / 擦身而过 / 任务；骑摩托或汽车撞到雪糕筒直接撞开
@@ -3382,50 +3334,6 @@ function drawUpgradeIcon(id, x, y) {
   else if (id === 'pickup') drawCoinIcon(x, y, 12);
   else { drawMagnetIcon(x - 2, y, 0.72, -0.18); drawSparkle(x + 11, y - 10, 4.4, '#ffe16a'); drawSparkle(x - 11, y + 9, 3, '#fff7d6'); }
 }
-/* 路边自动贩卖机：机身 + 橱窗饮料 + 金币价签 + 旋转虚线环（12 金币 / 8 秒增益） */
-function drawVending(sx, ph) {
-  const bob = Math.sin(time * 2.2 + ph) * 1.4;
-  const glow = ctx.createRadialGradient(sx, GROUND - 46, 8, sx, GROUND - 46, 66);
-  glow.addColorStop(0, 'rgba(255,226,140,.38)'); glow.addColorStop(0.6, 'rgba(255,196,96,.14)'); glow.addColorStop(1, 'rgba(255,196,96,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, GROUND - 46, 66, 0, TAU); ctx.fill();
-  ctx.fillStyle = 'rgba(10,30,30,.22)';
-  ctx.beginPath(); ctx.ellipse(sx, GROUND + 2, 30, 5.5, 0, 0, TAU); ctx.fill();
-  ctx.save(); ctx.translate(sx, GROUND - 44);
-  ctx.strokeStyle = 'rgba(255,240,190,.8)'; ctx.lineWidth = 2; ctx.setLineDash([6, 7]); ctx.lineDashOffset = -time * 36;
-  ctx.beginPath(); ctx.ellipse(0, 0, 36 + Math.sin(time * 3 + ph) * 1.6, 46, 0, 0, TAU); ctx.stroke();
-  ctx.restore();
-  const bx = sx - 24, by = GROUND - 84, bw = 48, bh = 84;
-  roundRectPath(bx, by, bw, bh, 9); ctx.fillStyle = '#fff3d6'; ctx.fill();
-  ctx.strokeStyle = '#153c47'; ctx.lineWidth = 2.6; ctx.stroke();
-  ctx.save(); roundRectPath(bx, by, bw, bh, 9); ctx.clip();
-  ctx.fillStyle = '#ff8a4c'; ctx.fillRect(bx, by, bw, 17);
-  ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(bx, by, bw, 5);
-  ctx.restore();
-  roundRectPath(bx, by, bw, bh, 9); ctx.strokeStyle = '#153c47'; ctx.lineWidth = 2.6; ctx.stroke();
-  text('补给', sx, by + 12, 10, '#fffdf2', 'center', 900);
-  const gx = sx - 17, gy = by + 23, gw = 34, gh = 34;
-  roundRectPath(gx, gy, gw, gh, 4); ctx.fillStyle = '#cdefff'; ctx.fill();
-  ctx.strokeStyle = '#153c47'; ctx.lineWidth = 1.8; ctx.stroke();
-  const cans = ['#ff6a5a', '#ffd23f', '#7fd0ea', '#8fdc8a', '#ff9a4c', '#c98cf0'];
-  for (let r = 0; r < 2; r++) {
-    ctx.fillStyle = 'rgba(21,60,71,.28)'; ctx.fillRect(gx + 2, gy + 17 + r * 15, gw - 4, 1.4);
-    for (let c2 = 0; c2 < 3; c2++) {
-      const cx3 = gx + 5.6 + c2 * 10.2, cy3 = gy + 3 + r * 15;
-      roundRectPath(cx3, cy3, 7.2, 11, 2); ctx.fillStyle = cans[(r * 3 + c2) % cans.length]; ctx.fill();
-      ctx.strokeStyle = 'rgba(21,60,71,.55)'; ctx.lineWidth = 1; ctx.stroke();
-    }
-  }
-  ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(gx + 4, gy + 5); ctx.lineTo(gx + 13, gy + 2); ctx.stroke();
-  roundRectPath(sx - 17, by + 63, 20, 11, 3); ctx.fillStyle = '#2b5a66'; ctx.fill();
-  ctx.fillStyle = '#ffe16a'; ctx.beginPath(); ctx.arc(sx - 12, by + 68.5, 2, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#9fdcff'; ctx.fillRect(sx + 8, by + 65, 8, 3);
-  const ty = by - 24 + bob;
-  drawPill(sx - 27, ty, 54, 20, 'rgba(9,34,48,.82)', '#ffd23f', 1.3);
-  drawCoinIcon(sx - 15, ty + 10, 6.6);
-  text('12', sx + 5, ty + 10.5, 11.5, '#fff3c4', 'center', 900);
-  text('补给机', sx, GROUND + 15, 9.5, 'rgba(255,253,242,.92)', 'center', 800, 'rgba(9,34,48,.6)', 2.4);
-}
 /* ---------- 通勤商店面板 ---------- */
 function shopLayout() {
   const px = 26, py = 36, pw = W - 52, ph = 696;
@@ -3647,17 +3555,6 @@ function drawHUD() {
     ctx.restore();
     drawJetpackIcon(jx + 15, jy + 9, 0.4, -0.22);
     text(`弹射背包 ${jetT.toFixed(1)}s`, jx + 29, jy + 14, 11.5, '#fff1d6', 'left', 800, 'rgba(24,12,4,.7)', 2.5);
-  }
-  // 金币双倍倒计时（贩卖机增益，左下角）
-  if (coinBuffT > 0) {
-    const jx = 16, jy = 562, jw = 126, jh = 26;
-    drawPill(jx, jy, jw, jh, 'rgba(46,32,6,.74)', 'rgba(255,210,63,.85)', 1.3);
-    ctx.save(); roundRectPath(jx, jy, jw, jh, 13); ctx.clip();
-    ctx.fillStyle = 'rgba(255,210,63,.28)';
-    ctx.fillRect(jx, jy, jw * clamp(coinBuffT / VEND_DUR, 0, 1), jh);
-    ctx.restore();
-    drawCoinIcon(jx + 15, jy + 13, 7.2);
-    text(`金币 ×2 ${coinBuffT.toFixed(1)}s`, jx + 27, jy + 14, 11.5, '#fff3c4', 'left', 800, 'rgba(30,20,4,.7)', 2.5);
   }
   // 防撞护盾层数（左下角）
   if (shields > 0) {
@@ -3904,8 +3801,8 @@ function drawOver() {
   text(`最高座驾 ${TIERS[maxRide].name} · 最大连击 ${comboBest} · 擦身 ${nearMiss} 次`, cx, y + 318, 11.5, '#7b8f90', 'center', 700);
   text(`撞开雪糕筒 ${smashCount} 次 · 二段跳 ${dblCount} 次 · 完成任务 ${missionDoneCount} 个`, cx, y + 338, 11.5, '#7b8f90', 'center', 700);
 
-  // 复活（金币出口）：每局 1 次，24 金币原地续跑
-  const rb = { x: cx - 132, y: y + 352, w: 264, h: 48 };
+  // 复活（金币出口）：每局 1 次，100 金币原地续跑
+  const rb = { x: cx - 140, y: y + 352, w: 280, h: 48 };
   overBtn.revive = rb;
   if (reviveUsed) {
     drawPill(rb.x, rb.y, rb.w, rb.h, 'rgba(23,59,67,.06)', 'rgba(23,59,67,.22)', 1.5);
@@ -3919,8 +3816,8 @@ function drawOver() {
     roundRectPath(-rb.w / 2, -rb.h / 2, rb.w, rb.h, rb.h / 2);
     ctx.fillStyle = '#ff8a4c'; ctx.fill(); ctx.strokeStyle = '#153c47'; ctx.lineWidth = 2.8; ctx.stroke();
     ctx.restore();
-    drawCoinIcon(cx - 84, rb.y + rb.h / 2, 9);
-    text(`花 ${REVIVE_COST} 金币 · 原地复活`, cx + 8, rb.y + rb.h / 2 + 1, 16.5, '#fffdf2', 'center', 900);
+    drawCoinIcon(cx - 96, rb.y + rb.h / 2, 9);
+    text(`花 ${REVIVE_COST} 金币 · 原地复活`, cx + 10, rb.y + rb.h / 2 + 1, 16.5, '#fffdf2', 'center', 900);
   } else {
     drawPill(rb.x, rb.y, rb.w, rb.h, 'rgba(23,59,67,.07)', 'rgba(23,59,67,.28)', 1.5);
     drawCoinIcon(rb.x + 30, rb.y + rb.h / 2, 8);
@@ -3993,13 +3890,6 @@ function render() {
       const sx = v.x - scrollX;
       if (sx < xl - 50 || sx > xr + 20) continue;
       drawVehiclePickup(v, sx);
-    }
-    // 路边自动贩卖机（金币换即时增益）
-    for (const vd of vending) {
-      if (vd.got) continue;
-      const sx = vd.x - scrollX;
-      if (sx < xl - 70 || sx > xr + 50) continue;
-      drawVending(sx, vd.ph);
     }
     // 被撞飞的座驾
     for (const w of wrecks) drawWreck(w);
@@ -4314,17 +4204,13 @@ window.__game = {
   get shopOpen() { return shopOpen; },
   get runSpent() { return runSpent; },
   get shields() { return shields; },
-  get coinBuffTime() { return +coinBuffT.toFixed(3); },
   get reviveUsed() { return reviveUsed; },
-  get vendingList() { return vending.map(v => ({ x: +(v.x - scrollX).toFixed(1), y: v.y, got: v.got })); },
-  get vendSpec() { return { cost: VEND_COST, dur: VEND_DUR, reviveCost: REVIVE_COST, reviveInv: REVIVE_INV, shieldInv: SHIELD_INV }; },
+  get reviveSpec() { return { cost: REVIVE_COST, inv: REVIVE_INV, shieldInv: SHIELD_INV }; },
   upgradeLevel, openShop, closeShop, tryBuyUpgrade, tryRevive,
   debugSetCoins(n) { store.tokens = Math.max(0, Math.round(+n || 0)); persist(); return store.tokens; },
   debugSetShields(n) { shields = Math.max(0, n | 0); return shields; },
   debugSetUpgrade(id, lv) { const u = UPGRADES.find(x => x.id === id); if (!u) return -1; store.upgrades[id] = clamp(lv | 0, 0, UP_MAX); persist(); return store.upgrades[id]; },
   debugResetUpgrades() { for (const u of UPGRADES) store.upgrades[u.id] = 0; persist(); return true; },
-  debugVend(dx = 300) { vending.push({ x: scrollX + dx, y: GROUND, got: false, ph: 0 }); return vending.length - 1; },
-  debugClearVend() { vending = []; nextVendX = scrollX + 999999; return 0; },
   get cityId() { return cityId; },
   get bird() { return { y: bird.y, vy: bird.vy, jumps: jumpsUsed, sliding }; },
   get obstacles() { return obstacles.map(o => ({ id: o.id, x: o.x, y: o.y, air: !!o.air, dk: o.dk, type: o.type, mk: o.mk || '', dir: o.dir || 0, w: o.w, passed: o.passed, smashed: !!o.smashed, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
@@ -4412,11 +4298,10 @@ window.__game = {
   startRun, goMenu, selectCity, cycleCity, cycleSkin, doJump, pressJump, toggleMute, togglePause,
   forceEvent(id) { const e = EVENTS.find(x => x.id === id); if (!e) return false; startEvent(e); return true; },
   debugClear() {
-    obstacles = []; tokens = []; vehicles = []; powerups = []; vending = [];
+    obstacles = []; tokens = []; vehicles = []; powerups = [];
     jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
     nextSpawnX = scrollX + 6000; nextVehicleX = scrollX + 6000;
     dropPending = false; dropT = 1e9;
-    nextVendX = scrollX + 999999;
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
   get debrisOn() { return !!weather.debris; },

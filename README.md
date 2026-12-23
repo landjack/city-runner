@@ -1,8 +1,8 @@
 # 上班快跑 · 城市通勤跑酷（City Runner）
 
-男孩或女孩踩着滑板出门，点按跳跃、二段跳，按住「滑」压低身子钻过招牌，在四座城市的街道上赶去上班。路上吃到**自行车、摩托车、汽车**就能坐上去，速度一档比一档快、镜头也随之一档一档拉远；骑车上路撞到障碍只会被撞掉座驾，人落回滑板继续滑。游戏还带**里程 + 用时双门槛的五档难度**、**后段「通勤高峰」事件循环**、**连击 / 擦身而过 / 结算评级**、**带风险倍率的五种天气**（暴雨天整条街都是积水、前进有阻力；台风天还会迎面吹来纸箱、垃圾桶、雨伞、塑料袋等杂物障碍）、**所有地图与天气通用的移动路障**（同行或逆行的行人、骑电动车的外卖小哥、汽车）、**高空补给空投**（吸铁石 ↔ 弹射背包**交替投放**、同一时刻只投一件、道具正下方带**路面落点预告圈**；都要二段跳才够得着，吃到后生效 10 秒、到期冷却 8–12 秒才投下一件：吸铁石自动吸附附近金币，背包飞到空中「第二层」10 秒、上下两排随机金币用「跳 / 滑」切层狂吃）、**金币经济**（金币是跨局钱包余额：**通勤商店** 6 项永久升级 × 3 级、结算花 24 金币**原地复活**每局限一次、局内自动**贩卖机** 12 金币换 8 秒增益）、**每天气最佳**、**暂停系统**，以及一段 **WebAudio 实时合成的原创背景轻音乐**。单个 `index.html`，内联 CSS 与 JavaScript，无外部库、字体、图片或音频文件，手机和电脑浏览器直接打开即玩。
+男孩或女孩踩着滑板出门，点按跳跃、二段跳，按住「滑」压低身子钻过招牌，在四座城市的街道上赶去上班。路上吃到**自行车、摩托车、汽车**就能坐上去，速度一档比一档快、镜头也随之一档一档拉远；骑车上路撞到障碍只会被撞掉座驾，人落回滑板继续滑。游戏还带**里程 + 用时双门槛的五档难度**、**后段「通勤高峰」事件循环**、**连击 / 擦身而过 / 结算评级**、**带风险倍率的五种天气**（暴雨天整条街都是积水、前进有阻力；台风天还会迎面吹来纸箱、垃圾桶、雨伞、塑料袋等杂物障碍）、**所有地图与天气通用的移动路障**（同行或逆行的行人、骑电动车的外卖小哥、汽车）、**高空补给空投**（吸铁石 ↔ 弹射背包**交替投放**、同一时刻只投一件、道具正下方带**路面落点预告圈**；都要二段跳才够得着，吃到后生效 10 秒、到期冷却 8–12 秒才投下一件：吸铁石自动吸附附近金币，背包飞到空中「第二层」10 秒、上下两排随机金币用「跳 / 滑」切层狂吃）、**金币经济**（金币是跨局钱包余额：**通勤商店** 6 项永久升级 × 3 级、结算花 100 金币**原地复活**每局只限一次）、**每天气最佳**、**暂停系统**，以及一段 **WebAudio 实时合成的原创背景轻音乐**。单个 `index.html`，内联 CSS 与 JavaScript，无外部库、字体、图片或音频文件，手机和电脑浏览器直接打开即玩。
 
-> 货币统一为**金币**：所有地图的「城市特产」都已改为金币，旧存档里的「特产」任务文案会自动迁移为「金币」。金币不再是只增不减的纯数字 —— 它是**跨局钱包余额**（HUD 金币条右侧显示「钱包 XX」，局内吃到的金币实时计入），可以在主菜单「**通勤商店**」买永久升级、在结算页花 24 金币**原地复活**，也会在局内经过**自动贩卖机**时自动扣 12 金币买 8 秒增益。
+> 货币统一为**金币**：所有地图的「城市特产」都已改为金币，旧存档里的「特产」任务文案会自动迁移为「金币」。金币不再是只增不减的纯数字 —— 它是**跨局钱包余额**（HUD 金币条右侧显示「钱包 XX」，局内吃到的金币实时计入），可以在主菜单「**通勤商店**」买永久升级，或在结算页花 100 金币**原地复活**（每局 1 次）。
 
 ## 在线试玩
 
@@ -40,9 +40,9 @@
 - **移动路障**从第 15 米起就出现：每个障碍位基础 **42%** 概率被换成一只移动路障（随难度阶段每阶 +4.5%，最高 +18% 到 60%）；事件「早高峰」再 +14%（→ 56%），「长直道冲刺」−12%（→ 30%）；台风天先按 26% 判定杂物、其余槽位再按概率出移动路障，不挤占杂物。种类随机为行人 44% / 外卖电动车 33% / 汽车 23%；还踩着滑板或骑着自行车（不够快）时，同行的电动车与汽车不会出现、只会逆行；每只移动路障后额外留 0.08（行人）/ 0.18（外卖车）/ 0.26（汽车）秒的反应缓冲，并按「到达时刻」对齐下一个槽位，保证与前后障碍之间仍有足够间隔
 - **台风杂物**从第 1 档就随机出现：每个障碍位约有 26% 的概率被换成一件杂物，并会额外留出一段提前量（不会紧贴上一个障碍，也不会顶替奖励座驾），迎面飞来因此比普通障碍更快贴脸，但一定给足反应与落地时间；四种杂物方向、速度各有小幅随机，越到高难度飞得略快
 
-## 金币怎么花：通勤商店 · 结算复活 · 自动贩卖机
+## 金币怎么花：通勤商店 · 结算复活
 
-金币是**跨局钱包余额**（存档 `store.tokens`）：局内吃到金币实时进入钱包，开局不重置也不扣除；三处出口让每一枚金币都有用武之地。所有升级默认 0 级，不购买时局内表现与旧版完全一致；旧存档缺 `upgrades` 字段自动补 0。
+金币是**跨局钱包余额**（存档 `store.tokens`）：局内吃到金币实时进入钱包，开局不重置也不扣除；两处出口让每一枚金币都有用武之地。所有升级默认 0 级，不购买时局内表现与旧版完全一致；旧存档缺 `upgrades` 字段自动补 0。
 
 ### 1. 通勤商店（永久升级，6 项 × 3 级）
 
@@ -57,19 +57,12 @@
 | 金币磁吸 `pickup` | 70 / 150 / 280 | 无吸铁石时自动吸 40 / 70 / 100 px 内金币 | 常驻小范围吸附，吸铁石生效时仍按 300 px 大范围覆盖；被吸金币带磁力圈与粒子 |
 | 开场磁力 `start` | 50 / 110 / 200 | 开局自带吸铁石 1.5 / 3 / 4.5 秒 | 每次出发（含复活后继续）自动附带开场磁力，HUD 吸铁石进度条直接倒计时 |
 
-### 2. 结算复活（24 金币，每局 1 次）
+### 2. 结算复活（100 金币，每局 1 次）
 
-- 结算面板新增橙色主按钮「**花 24 金币 · 原地复活**」（脉冲描边，键盘 `V` 同效）：金币够时按钮可用，不足时置灰显示「复活需 24 金币 · 还差 X」，本局已用过则显示「本局已复活过」
-- 复活效果：扣 24 金币（计入「本局花销 −N」并在钱包余额下方显示），清除角色附近的障碍并在前方留出 280 px 安全空档，保留当前座驾档位、里程、分数、本局金币收入与「本局最佳座驾 / 连击」统计；连击清零，无敌 2.5 秒（角色带「无敌」光环），状态回到 `playing` 接着跑
+- 摔倒在结算面板后，只要钱包余额 **≥ 100 金币**，面板上会出现橙色主按钮「**花 100 金币 · 原地复活**」（脉冲描边，键盘 `V` 同效）：余额够时按钮可用，不足时置灰显示「复活需 100 金币 · 还差 X」，本局已用过则显示「本局已复活过」
+- 复活效果：扣 100 金币（计入「本局花销 −N」并在钱包余额下方显示），清除角色附近的障碍并在前方留出 280 px 安全空档，保留当前座驾档位、里程、分数、本局金币收入与「本局最佳座驾 / 连击」统计；连击清零，无敌 2.5 秒（角色带「无敌」光环），状态回到 `playing` 接着跑
 - 每局只能复活一次（`reviveUsed`），再撞即正常结算；复活不改写已结算的本城最佳纪录
-- 结算页金币卡片下方显示「钱包余额 XX 金币 · 本局花销 −N」，点击「再来一局」/「换座城市」仍按原逻辑
-
-### 3. 自动贩卖机（局内，12 金币换 8 秒增益）
-
-- 出现：沿路每 4000–5600 px 随机生成一台（`nextVendX` 初值 1500 + rand(0,700)），放在已铺好的障碍之后并预留 150 px 空档，机身不挡路、不会和障碍重叠；绘制为带「12」价签、招牌与「补给机」标注的自动售货机
-- 触发：**贴着地面跑过机身**（水平 30 px 判定圈内且角色在地面）自动扣 12 金币开奖；**跳过去 / 在空中飞过则不买**；余额不足只飘「金币不足 · 这台没买 · 还差 X」，不扣钱
-- 增益按顺序循环：**吸铁石 8 秒** → **金币双倍 8 秒**（吃到金币 +2，与「长直道冲刺」事件 ×2 叠乘为每枚 +4）→ **护盾 +1 层** → 回到吸铁石
-- 反馈：购买时金色粒子爆发 + 飘字「自动贩卖机 −12 金币」与增益名，专属购买音效；HUD 左侧新增「金币 ×2 X.Xs」与「护盾 ×N」倒计时条；暂停时增益倒计时冻结
+- 结算页金币卡片下方显示「钱包余额 XX 金币 · 本局花销 −100」，点击「再来一局」/「换座城市」仍按原逻辑
 
 ## 高空补给空投：吸铁石与弹射背包
 
@@ -84,7 +77,7 @@
 | 生效期 | 吃到后生效 10 秒（商店「磁力线圈 / 背包燃料」可加到 11–13 秒）；期间**不投放**任何高空道具 |
 | 冷却 | 增益到期后才起算冷却 8–12 秒（随机）；冷却结束前 1.6 秒把下一件摆到前方，给玩家 1–2 秒预判时间 |
 | 漏吃 | 道具滑出屏幕没吃到：交替顺序不变，3–6 秒后补投同类型 |
-| 其它来源 | 贩卖机的 8 秒吸铁石、商店「开场磁力」等来源生效期间同样暂停空投倒计时（冷却从它们到期后再算）；已有同种增益时取较长剩余时间，不叠加 |
+| 其它来源 | 商店「开场磁力」、调试投放等来源生效期间同样暂停空投倒计时（冷却从它们到期后再算）；已有同种增益时取较长剩余时间，不叠加 |
 | 落点预告 | 空投件正下方路面绘制同色系脉冲椭圆圈（吸铁石青蓝、背包琥珀）+ 垂直虚线 + 小 V 标记，提前 1–2 秒指明起跳位置；投放时有一声轻提示音 |
 | 节奏 | 正常周期 = 生效 10 秒 + 冷却 8–12 秒 + 到达路程 ≈ 17–23 秒一件，覆盖率约 45–50%（旧版几乎 100% 常驻）；每 40 秒约 2 件（各 1 件） |
 
@@ -225,8 +218,8 @@
 - 弹射背包同样由空投队列投放（`kind: 'jet'`），高度同为 `GROUND - 252`（`JET_H`）；`addPowerup()` 保留背包与待吃吸铁石 ≥216 px 的避让顺移（备用）。`jetT` 为剩余秒数（`JET_DUR = 10`），`jetLane = 1` 上排 / `0` 下排，`pressJump()` / `doJump()` 在飞行中改为切上排、`keySlide || slideHeld` 切下排；飞行期间跳过重力与碰撞（`findHit()` 直接不调用），`bird.y` 以 `dt * 11` 指数趋近 `JET_LANE_HI`（272）/ `JET_LANE_LO`（392）。空中金币由 `fillSkyCoins()` 从 `skyNextX` 向前铺到 `viewWorldRight() + 320`，金币带 `sky: true` 标记、固定落在 `JET_ROW_HI = 246`（上排）或 `JET_ROW_LO = 366`（下排），每排 4–7 枚、间距 42–48 px、排间 140–280 px；到期 / 死亡 / 重开时 `clearSkyCoins()` 清除未吃的空中金币，到期同时给 `hitInv` 1.25 秒保护。绘制由 `drawJetpackIcon()`（道具 / HUD / 角色背包 / 尾焰复用）与 `drawJetpackPickup()` 完成，音效为 `sfx('jet')` / `sfx('jetOff')`；`skyAuto` 仅供测试关闭自动铺币
 - 事件横条与新手提示互不重叠；暂停面板、结算卡片均为屏幕空间绘制，按钮点击区域与绘制区域同源
 - 金币经济：`UPGRADES` 定义 6 项升级的 `costs` / `effects`（`UP_MAX = 3`），`upgradeLevel()` / `upgradeVal()` 读取当前等级与效果，`tryBuyUpgrade()` 扣款、写 `store.upgrades` 并 `persist()`；`shopOpen` 控制商店面板，`shopLayout()` 与 `drawShop()` 同源绘制卡片 / 按钮，购买飘字走 `shopMsg`，音效为 `sfx('buy')` / `sfx('unlock')` / `sfx('deny')`
-- 结算复活由 `tryRevive()` 实现（`REVIVE_COST = 24`、`REVIVE_INV = 2.5`、每局 `reviveUsed` 限一次；`die()` 记录 `diedRide` 并在结算时保留 `crashedRide`），`applyVendBuff()` 用 `vendSeq % 3` 循环「吸铁石 → 金币双倍 → 护盾 +1」各 8 秒（`VEND_COST = 12`、`VEND_DUR = 8`）；`vending[]` 在 `fillWorld()` 末尾生成、`update()` 中过滤回收，触发时校验 `Math.abs(vd.x - (px + 4)) < 30 && bird.y > GROUND - 68`；护盾抵消走 `absorbHit()`（扣层、给 `SHIELD_INV = 1.35` 秒无敌、标记 `passed/phased`、不改座驾与状态），金币双倍用 `coinBuffT` 在金币结算处 `coinGain *= 2`，`sfx('shieldBreak')` / `sfx('revive')` / `sfx('buffOff')` 为新增音效；`start` 升级在 `startRun()` 里直接给 `magnetT`，`magnet` / `jet` 升级在道具拾取处加到对应 `dur`，`pickup` 升级作为无吸铁石时的 `pullR`，`veh` 升级在 `spawnVehicle()` 中缩短 `nextVehicleX`
-- `window.__game` 暴露状态与操作接口（`tier`、`maxRide`、`zoom`、`difficulty`、`combo`、`comboBest`、`comboMult`、`nearMiss`、`smashCount`、`score`、`grade`、`runGrade`、`weatherMult`、`event`、`gust`、`jumpBuffer`、`userPaused`、`hitInvValue`、`bestScore`、`bestWeather`、`bestAll`、`vehicleNext`、`debrisOn`、`debrisList`、`flooded`、`dragFactor`、`waterParticles`、`movers`、`moverChance`、`powerups`、`magnetTime`、`magnetActive`、`magnetSpec`、`jetTime`、`jetActive`、`jetLane`、`jetSpec`、`skyTokensPos`、`tokensPos`、`coins`、`upgrades`、`upgradeSpec`、`shopOpen`、`runSpent`、`shields`、`coinBuffTime`、`reviveUsed`、`vendingList`、`vendSpec`、`gradeFor()`、`forceEvent()`、`debugSpawn()`、`debugDebris()`、`debugMover()`、`debugMagnet()`、`debugSetMagnet()`、`debugJet()`、`debugSetJet()`、`debugSetJetLane()`、`debugSkyTok()`、`debugSkyAuto()`、`debugTok()`、`debugVend()`、`debugClearVend()`、`debugSetCoins()`、`debugSetShields()`、`debugSetUpgrade()`、`debugResetUpgrades()`、`upgradeLevel()`、`openShop()`、`closeShop()`、`tryBuyUpgrade()`、`tryRevive()`、`setBird()`、`step()`、`pressJump()`、`togglePause()` 等），以及 `obstacles` 列表（含 `id / type / air / dk / y / vx / mk / dir`），便于自动化测试
+- 结算复活由 `tryRevive()` 实现（`REVIVE_COST = 100`、`REVIVE_INV = 2.5`、每局 `reviveUsed` 限一次；`die()` 记录 `diedRide` 并在结算时保留 `crashedRide`）；护盾抵消走 `absorbHit()`（扣层、给 `SHIELD_INV = 1.35` 秒无敌、标记 `passed/phased`、不改座驾与状态），`sfx('shieldBreak')` / `sfx('revive')` 为对应音效；`start` 升级在 `startRun()` 里直接给 `magnetT`，`magnet` / `jet` 升级在道具拾取处加到对应 `dur`，`pickup` 升级作为无吸铁石时的 `pullR`，`veh` 升级在 `spawnVehicle()` 中缩短 `nextVehicleX`
+- `window.__game` 暴露状态与操作接口（`tier`、`maxRide`、`zoom`、`difficulty`、`combo`、`comboBest`、`comboMult`、`nearMiss`、`smashCount`、`score`、`grade`、`runGrade`、`weatherMult`、`event`、`gust`、`jumpBuffer`、`userPaused`、`hitInvValue`、`bestScore`、`bestWeather`、`bestAll`、`vehicleNext`、`debrisOn`、`debrisList`、`flooded`、`dragFactor`、`waterParticles`、`movers`、`moverChance`、`powerups`、`magnetTime`、`magnetActive`、`magnetSpec`、`jetTime`、`jetActive`、`jetLane`、`jetSpec`、`skyTokensPos`、`tokensPos`、`coins`、`upgrades`、`upgradeSpec`、`shopOpen`、`runSpent`、`shields`、`reviveUsed`、`reviveSpec`、`gradeFor()`、`forceEvent()`、`debugSpawn()`、`debugDebris()`、`debugMover()`、`debugMagnet()`、`debugSetMagnet()`、`debugJet()`、`debugSetJet()`、`debugSetJetLane()`、`debugSkyTok()`、`debugSkyAuto()`、`debugTok()`、`debugSetCoins()`、`debugSetShields()`、`debugSetUpgrade()`、`debugResetUpgrades()`、`upgradeLevel()`、`openShop()`、`closeShop()`、`tryBuyUpgrade()`、`tryRevive()`、`setBird()`、`step()`、`pressJump()`、`togglePause()` 等），以及 `obstacles` 列表（含 `id / type / air / dk / y / vx / mk / dir`），便于自动化测试
 - 无任何外链请求，离线可玩
 
 ## License
