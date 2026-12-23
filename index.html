@@ -160,6 +160,8 @@ function sfx(kind) {
   else if (kind === 'near') { tone(1400, 1900, 0.06, 'sine', 0.05); }
   else if (kind === 'smash') { tone(220, 70, 0.16, 'square', 0.08); tone(520, 260, 0.1, 'triangle', 0.05, 0.02); }
   else if (kind === 'event') { tone(520, 700, 0.1, 'triangle', 0.07); tone(700, 940, 0.12, 'sine', 0.06, 0.09); }
+  else if (kind === 'magnet') { tone(520, 1040, 0.14, 'sine', 0.07); tone(780, 1560, 0.16, 'triangle', 0.06, 0.08); tone(1040, 2080, 0.2, 'sine', 0.05, 0.16); }
+  else if (kind === 'magnetOff') tone(620, 240, 0.2, 'sine', 0.045);
 }
 
 /* ---------- 背景轻音乐：WebAudio 实时合成的原创小调，无任何外部音频素材 ---------- */
@@ -644,7 +646,7 @@ const TIERS = [
 const CHAR_NAMES = { boy: '男孩', girl: '女孩' };
 let state = 'menu';        // menu | playing | over
 let scrollX = 0, meters = 0, lastMilestone = 0;
-let obstacles = [], tokens = [], vehicles = [], particles = [], floaters = [];
+let obstacles = [], tokens = [], vehicles = [], powerups = [], particles = [], floaters = [];
 let nextSpawnX = 610;
 let bird = { y: GROUND, vy: 0, jumps: 0, rot: 0, dead: false }; // 人物物理状态（沿用 bird 命名）
 let ride = 0, crashedRide = 0, maxRide = 0;
@@ -652,6 +654,9 @@ let zoom = 1, zoomTarget = 1;
 let runTime = 0, diffStage = 0;              // 本局用时与难度阶段
 let hitInv = 0, wrecks = [], bails = 0, lastBail = 0; // 撞掉座驾后的短暂无敌 / 被撞飞的座驾
 let nextVehicleX = 900, vPlan = [1, 2, 3];
+/* 吸铁石道具：随机出现在高空（需二段跳才够得着），吃到后 10 秒自动吸附附近金币 */
+const MAGNET_DUR = 10, MAGNET_RANGE = 300, MAGNET_PULL = 980, MAGNET_GRAB = 44, MAGNET_H = 252;
+let magnetT = 0, nextMagnetX = 0;
 let runSpeed = TIERS[0].speed, sliding = false, slideHeld = false, keySlide = false;
 const slideIds = new Set();
 let jumpsUsed = 0, dblCount = 0, runTokens = 0, runBonus = 0, missionDoneCount = 0;
@@ -850,7 +855,8 @@ function obRect(ob) {
   }
   return { x: ob.x + 4, y: GROUND - 126, w: ob.w - 8, h: 84 };
 }
-function addTok(x, y) { tokens.push({ x, y, got: false, ph: Math.random() * TAU }); }
+function addTok(x, y) { tokens.push({ x, y, got: false, ph: Math.random() * TAU, mag: 0 }); }
+function addPowerup(x, y, kind = 'magnet') { powerups.push({ x, y, kind, got: false, ph: Math.random() * TAU }); }
 function addArc(cx, spread, baseY, peak, n) {
   for (let i = 0; i < n; i++) {
     const t = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
@@ -966,6 +972,12 @@ function clearEvent() { eventId = ''; eventName = ''; eventUntilMeters = 0; next
 function fillWorld() {
   let guard = 0;
   const reach = scrollX + viewWorldRight() + 300;
+  // 随机吸铁石：固定出现在高空（GROUND - MAGNET_H），单次跳跃够不到，必须二段跳
+  let mguard = 0;
+  while (nextMagnetX < reach && mguard++ < 4) {
+    addPowerup(nextMagnetX, GROUND - MAGNET_H);
+    nextMagnetX += rand(1000, 1900);
+  }
   while (nextSpawnX < reach && guard++ < 14) {
     if (nextSpawnX >= nextVehicleX) {
       const want = vPlan.length ? vPlan.shift() : 1 + ((Math.random() * 3) | 0);
@@ -996,8 +1008,9 @@ function fillWorld() {
 /* ---------- 跑局流程 ---------- */
 function resetRun() {
   scrollX = 0; meters = 0; lastMilestone = 0;
-  obstacles = []; tokens = []; vehicles = []; particles = []; floaters = [];
+  obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
   nextSpawnX = 610; nextVehicleX = 900; vPlan = [1, 2, 3];
+  nextMagnetX = 760 + rand(0, 420); magnetT = 0;
   ride = 0; crashedRide = 0; maxRide = 0; zoom = 1; zoomTarget = 1; runSpeed = TIERS[0].speed;
   runTime = 0; diffStage = 0; hitInv = 0; wrecks = []; bails = 0; lastBail = 0;
   combo = 0; comboBest = 0; comboShownMult = 1; nearMiss = 0; smashCount = 0; score = 0; smashSlow = 0; jumpBuf = 0;
@@ -1034,7 +1047,8 @@ function startRun() {
   else burst(PX - 16, GROUND, 5, ['rgba(255,255,255,.85)', city.accent], 80, 3);
 }
 function goMenu() {
-  state = 'menu'; obstacles = []; tokens = []; vehicles = []; particles = []; floaters = [];
+  state = 'menu'; obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
+  magnetT = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; hitInv = 0; wrecks = [];
   eventId = ''; eventName = ''; userPaused = false; jumpBuf = 0; smashSlow = 0;
@@ -1083,6 +1097,7 @@ function bailRide() {
 function die(reason) {
   if (state !== 'playing') return;
   state = 'over'; overAt = performance.now(); overReason = reason || 'crash'; bird.dead = true;
+  magnetT = 0;
   crashedRide = ride; ride = 0; hitInv = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   jumpBuf = 0; smashSlow = 0; userPaused = false;
@@ -1167,6 +1182,10 @@ function update(dt) {
   if (state === 'playing') {
     runTime += dt;
     hintTimer -= dt;
+    if (magnetT > 0) {
+      magnetT = Math.max(0, magnetT - dt);
+      if (magnetT === 0) sfx('magnetOff');
+    }
     if (smashSlow > 0) smashSlow = Math.max(0, smashSlow - dt);
     runSpeed = curSpeed();
     const dx = runSpeed * dt;
@@ -1246,21 +1265,46 @@ function update(dt) {
     // 移动障碍：逆行的清扫车缓缓向左逼近
     for (const ob of obstacles) if (ob.vx) ob.x += ob.vx * dt;
     obstacles = obstacles.filter(o => o.x + o.w >= scrollX - 130);
-    while (tokens.length && (tokens[0].x < scrollX - 60 || tokens[0].got)) tokens.shift();
+    // 金币会被吸铁石拉向角色，顺序不再保证：改用过滤回收
+    tokens = tokens.filter(tk => !tk.got && tk.x >= scrollX - 60);
+    powerups = powerups.filter(p => !p.got && p.x >= scrollX - 90);
     while (vehicles.length && (vehicles[0].x < scrollX - 160 || vehicles[0].got)) vehicles.shift();
 
-    // 金币
+    // 金币（吸铁石生效时，附近金币自动飞向角色）
     const px = scrollX + PX;
     const cx0 = px + 4, cy0 = bird.y - (sliding ? 16 : 26);
     const coinGain = eventId === 'sprint' ? 2 : 1;
+    const magnetOn = magnetT > 0;
     for (const tk of tokens) {
       if (tk.got) continue;
+      if (tk.mag > 0) tk.mag = Math.max(0, tk.mag - dt);
+      if (magnetOn) {
+        const mdx = cx0 - tk.x, mdy = cy0 - tk.y;
+        const md = Math.hypot(mdx, mdy);
+        if (md > 0.01 && md < MAGNET_RANGE) {
+          const pull = Math.min(md, (MAGNET_PULL + (MAGNET_RANGE - md) * 2.2) * dt);
+          tk.x += mdx / md * pull; tk.y += mdy / md * pull;
+          tk.mag = 0.13;
+          if (Math.random() < 0.22) particles.push({ x: tk.x - scrollX, y: tk.y, vx: rand(-24, 24), vy: rand(12, 52), life: 0.22, max: 0.22, size: rand(1.4, 2.6), color: 'rgba(180,238,255,.9)' });
+        }
+      }
       const d = Math.hypot((tk.x - cx0), (tk.y - cy0));
       if (d < 34) {
         tk.got = true; runTokens += coinGain; store.tokens += coinGain;
         sfx('token'); addMission('token', coinGain);
         burst(tk.x - scrollX, tk.y, 6, [city.accent, '#ffffff'], 100, 2.8);
         popText('+' + coinGain, tk.x - scrollX, tk.y - 14, '#fff3c4', 14);
+      }
+    }
+    // 吸铁石道具：高空位置，需二段跳才够得着
+    for (const pw of powerups) {
+      if (pw.got) continue;
+      if (Math.hypot(pw.x - cx0, pw.y - cy0) < MAGNET_GRAB) {
+        pw.got = true; magnetT = MAGNET_DUR;
+        sfx('magnet');
+        burst(PX + 4, bird.y - 30, 18, ['#8fe3ff', '#ffffff', '#c9f2ff'], 230, 4);
+        popText('吸铁石！', PX + 112, bird.y - 152, '#9fe8ff', 24);
+        popText('10 秒内自动吸附附近金币', PX + 112, bird.y - 122, '#fffdf2', 13.5);
       }
     }
     // 交通工具奖励
@@ -2862,8 +2906,67 @@ function drawBannerObstacle(ob, sx) {
   ctx.fillStyle = '#fff7d6'; ctx.beginPath(); ctx.arc(x + 8, top - 5, 4, 0, TAU); ctx.fill();
   ctx.strokeStyle = '#153c47'; ctx.lineWidth = 1.6; ctx.stroke();
 }
-function drawCoin(x, y, ph) {
+/* 吸铁石图标：红色 U 形磁体 + 银白磁极（道具 / HUD / 角色头顶通用） */
+function drawMagnetIcon(x, y, s, rot = 0) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s);
+  const R = 12.5, legTop = -13.5;
+  const pathU = () => {
+    ctx.beginPath();
+    ctx.arc(0, 2, R, 0.06, Math.PI - 0.06);
+    ctx.moveTo(-R, 2); ctx.lineTo(-R, legTop);
+    ctx.moveTo(R - 0.2, 2); ctx.lineTo(R - 0.2, legTop);
+  };
+  ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+  // 深色描边
+  ctx.strokeStyle = '#153c47'; ctx.lineWidth = 12.6; pathU(); ctx.stroke();
+  // 红色磁体
+  ctx.strokeStyle = '#ff5a4f'; ctx.lineWidth = 8.2; pathU(); ctx.stroke();
+  // 磁体高光
+  ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.arc(0, 2, R - 2.1, Math.PI * 1.08, Math.PI * 1.5); ctx.stroke();
+  // 银白磁极端头
+  for (const lx of [-R, R - 0.2]) {
+    ctx.strokeStyle = '#153c47'; ctx.lineWidth = 12.6;
+    ctx.beginPath(); ctx.moveTo(lx, -10.6); ctx.lineTo(lx, legTop - 1.4); ctx.stroke();
+    ctx.strokeStyle = '#e9f2f6'; ctx.lineWidth = 8.2;
+    ctx.beginPath(); ctx.moveTo(lx, -10.6); ctx.lineTo(lx, legTop - 1.4); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(lx - 2.1, -11); ctx.lineTo(lx - 2.1, legTop + 0.2); ctx.stroke();
+  }
+  ctx.restore();
+}
+/* 空中的吸铁石道具：光晕 + 旋转磁力环 + 闪烁星 + 磁铁本体（标注「二段跳」） */
+function drawMagnetPickup(sx, y, ph) {
+  const cy = y + Math.sin(time * 2.6 + ph) * 3.5;
+  // 光晕
+  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 48);
+  glow.addColorStop(0, 'rgba(170,232,255,.58)'); glow.addColorStop(0.55, 'rgba(120,210,255,.2)'); glow.addColorStop(1, 'rgba(120,210,255,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, 48, 0, TAU); ctx.fill();
+  // 旋转虚线磁力环
+  ctx.save(); ctx.translate(sx, cy);
+  ctx.strokeStyle = 'rgba(214,246,255,.9)'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 7]); ctx.lineDashOffset = -time * 38;
+  ctx.beginPath(); ctx.arc(0, 0, 27 + Math.sin(time * 3.4 + ph) * 1.8, 0, TAU); ctx.stroke();
+  ctx.restore();
+  // 闪烁小星
+  for (let i = 0; i < 3; i++) {
+    const a = time * 2 + ph + i * TAU / 3;
+    const sp = 0.5 + 0.5 * Math.sin(time * 7 + i * 2.2 + ph);
+    drawSparkle(sx + Math.cos(a) * 32, cy + Math.sin(a) * 12, 3.2 * sp + 1, '#dff6ff');
+  }
+  // 磁铁本体
+  ctx.save(); ctx.translate(sx, cy); ctx.rotate(-0.2 + Math.sin(time * 2.2 + ph) * 0.1); drawMagnetIcon(0, 2, 1.12, 0); ctx.restore();
+  // 提示：必须二段跳
+  text('二段跳', sx, cy + 34, 10, '#d9f4ff', 'center', 800, 'rgba(8,34,48,.7)', 2.6);
+}
+function drawCoin(x, y, ph, mag = 0) {
   const yy = y + Math.sin(ph) * 3;
+  if (mag > 0) {
+    // 被吸铁石吸向角色时的磁力光环
+    ctx.save(); ctx.globalAlpha = Math.min(1, mag / 0.11);
+    ctx.strokeStyle = 'rgba(160,228,255,.85)'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(x, yy, 17 + Math.sin(ph * 2) * 1.4, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
   ctx.save(); ctx.translate(x, yy);
   const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 24);
   glow.addColorStop(0, 'rgba(255,236,150,.62)'); glow.addColorStop(1, 'rgba(255,236,150,0)');
@@ -3025,6 +3128,17 @@ function drawHUD() {
     drawPill(W / 2 - 184, 126, 368, 30, 'rgba(9,42,54,.7)', 'rgba(255,255,255,.3)', 1.2);
     text('点按跳 · 空中再点二段跳 · 按住「滑」钻招牌 · 吃车加速', W / 2, 142, 11.5, '#fffdf2', 'center', 800);
     ctx.globalAlpha = 1;
+  }
+  // 吸铁石倒计时（左下角，操作按钮上方）
+  if (magnetT > 0) {
+    const mx2 = 16, my2 = 628, mw2 = 128, mh2 = 26;
+    drawPill(mx2, my2, mw2, mh2, 'rgba(7,34,52,.72)', 'rgba(140,225,255,.72)', 1.3);
+    ctx.save(); roundRectPath(mx2, my2, mw2, mh2, 13); ctx.clip();
+    ctx.fillStyle = 'rgba(120,210,255,.28)';
+    ctx.fillRect(mx2, my2, mw2 * clamp(magnetT / MAGNET_DUR, 0, 1), mh2);
+    ctx.restore();
+    drawMagnetIcon(mx2 + 15, my2 + 13, 0.46, -0.22);
+    text(`吸铁石 ${magnetT.toFixed(1)}s`, mx2 + 29, my2 + 14, 11.5, '#e8f9ff', 'left', 800, 'rgba(6,26,34,.65)', 2.5);
   }
   // 暴雨积水：阻力提示（右下角，操作按钮上方）
   if (floodedNow()) {
@@ -3281,7 +3395,14 @@ function render() {
       if (tk.got) continue;
       const sx = tk.x - scrollX;
       if (sx < xl || sx > xr) continue;
-      drawCoin(sx, tk.y, time * 3 + tk.ph);
+      drawCoin(sx, tk.y, time * 3 + tk.ph, tk.mag || 0);
+    }
+    // 空中的吸铁石道具
+    for (const pw of powerups) {
+      if (pw.got) continue;
+      const sx = pw.x - scrollX;
+      if (sx < xl - 50 || sx > xr + 40) continue;
+      drawMagnetPickup(sx, pw.y, pw.ph);
     }
     // 交通工具奖励
     for (const v of vehicles) {
@@ -3340,6 +3461,22 @@ function render() {
       ctx.beginPath(); ctx.arc(PX, cy, 36, 0, TAU); ctx.stroke();
       ctx.restore();
       text('无敌', PX, cy - 48, 11.5, '#ffe16a', 'center', 900, 'rgba(12,48,58,.8)', 3);
+    }
+    // 吸铁石生效：角色周身磁力光环 + 头顶小磁铁
+    if (state === 'playing' && magnetT > 0) {
+      const my = bird.y - 26;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 9);
+      ctx.save();
+      const mg = ctx.createRadialGradient(PX, my, 12, PX, my, 54 + pulse * 6);
+      mg.addColorStop(0, 'rgba(150,225,255,0)');
+      mg.addColorStop(0.72, `rgba(120,210,255,${(0.10 + pulse * 0.08).toFixed(3)})`);
+      mg.addColorStop(1, 'rgba(120,210,255,0)');
+      ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(PX, my, 54 + pulse * 6, 0, TAU); ctx.fill();
+      ctx.strokeStyle = `rgba(176,234,255,${(0.5 + pulse * 0.35).toFixed(3)})`; ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 8]); ctx.lineDashOffset = -time * 55;
+      ctx.beginPath(); ctx.arc(PX, my, 40 + pulse * 3.5, 0, TAU); ctx.stroke();
+      ctx.restore();
+      drawMagnetIcon(PX + 28, my - 42 + Math.sin(time * 4.2) * 2.4, 0.62, Math.sin(time * 3.1) * 0.16 - 0.12);
     }
     ctx.globalAlpha = 1;
     // 粒子
@@ -3534,6 +3671,14 @@ window.__game = {
   get bird() { return { y: bird.y, vy: bird.vy, jumps: jumpsUsed, sliding }; },
   get obstacles() { return obstacles.map(o => ({ id: o.id, x: o.x, y: o.y, air: !!o.air, dk: o.dk, type: o.type, mk: o.mk || '', dir: o.dir || 0, w: o.w, passed: o.passed, smashed: !!o.smashed, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
   get tokensLeft() { return tokens.filter(t => !t.got).length; },
+  get tokensPos() { return tokens.filter(t => !t.got).map(t => ({ x: +(t.x - scrollX).toFixed(1), y: +t.y.toFixed(1), mag: +(t.mag || 0).toFixed(2) })); },
+  get powerups() { return powerups.map(p => ({ x: +(p.x - scrollX).toFixed(1), y: +p.y.toFixed(1), kind: p.kind, got: p.got })); },
+  get magnetTime() { return +magnetT.toFixed(3); },
+  get magnetActive() { return magnetT > 0; },
+  get magnetSpec() { return { dur: MAGNET_DUR, range: MAGNET_RANGE, pull: MAGNET_PULL, grab: MAGNET_GRAB, height: MAGNET_H }; },
+  debugMagnet(dx = 300, h = MAGNET_H) { addPowerup(scrollX + dx, GROUND - h); return powerups.length - 1; },
+  debugSetMagnet(t) { magnetT = Math.max(0, +t || 0); return magnetT; },
+  debugTok(x, y) { addTok(scrollX + x, y); return tokens.length - 1; },
   get speed() { return runSpeed; },
   get baseSpeed() { const t = TIERS[ride]; return t.speed + Math.min(t.gain, meters * t.rate); },
   get best() { return best; },
@@ -3587,8 +3732,8 @@ window.__game = {
   startRun, goMenu, selectCity, cycleCity, cycleSkin, doJump, pressJump, toggleMute, togglePause,
   forceEvent(id) { const e = EVENTS.find(x => x.id === id); if (!e) return false; startEvent(e); return true; },
   debugClear() {
-    obstacles = []; tokens = []; vehicles = [];
-    nextSpawnX = scrollX + 6000; nextVehicleX = scrollX + 6000;
+    obstacles = []; tokens = []; vehicles = []; powerups = [];
+    nextSpawnX = scrollX + 6000; nextVehicleX = scrollX + 6000; nextMagnetX = scrollX + 6000;
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
   get debrisOn() { return !!weather.debris; },
