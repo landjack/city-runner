@@ -207,6 +207,7 @@ function sfx(kind) {
   else if (kind === 'near') { tone(1400, 1900, 0.06, 'sine', 0.05); }
   else if (kind === 'smash') { tone(220, 70, 0.16, 'square', 0.08); tone(520, 260, 0.1, 'triangle', 0.05, 0.02); }
   else if (kind === 'event') { tone(520, 700, 0.1, 'triangle', 0.07); tone(700, 940, 0.12, 'sine', 0.06, 0.09); }
+  else if (kind === 'drop') { tone(660, 900, 0.12, 'sine', 0.045); tone(990, 1260, 0.16, 'sine', 0.04, 0.09); }
   else if (kind === 'magnet') { tone(520, 1040, 0.14, 'sine', 0.07); tone(780, 1560, 0.16, 'triangle', 0.06, 0.08); tone(1040, 2080, 0.2, 'sine', 0.05, 0.16); }
   else if (kind === 'magnetOff') tone(620, 240, 0.2, 'sine', 0.045);
   else if (kind === 'jet') { tone(240, 760, 0.18, 'sawtooth', 0.055); tone(520, 1280, 0.22, 'triangle', 0.06, 0.07); tone(900, 1800, 0.24, 'sine', 0.05, 0.17); }
@@ -715,12 +716,17 @@ let vending = [], nextVendX = 0, vendSeq = 0;
 let shopOpen = false, shopMsg = { text: '', until: 0, color: '#b3552f' };
 /* 吸铁石道具：随机出现在高空（需二段跳才够得着），吃到后 10 秒自动吸附附近金币 */
 const MAGNET_DUR = 10, MAGNET_RANGE = 300, MAGNET_PULL = 980, MAGNET_GRAB = 44, MAGNET_H = 252;
-let magnetT = 0, nextMagnetX = 0;
-/* 弹射背包道具：同样随机出现在高空（需二段跳），吃到后飞到空中「第二层」10 秒；
+let magnetT = 0;
+/* 弹射背包道具：同样从高空空投（需二段跳），吃到后飞到空中「第二层」10 秒；
    空中金币分上下两排，「跳」切上层、「滑」切下层；结束后落回地面并带短暂保护 */
 const JET_DUR = 10, JET_H = 252, JET_GRAB = 44, JET_LANE_HI = GROUND - 360, JET_LANE_LO = GROUND - 240;
 const JET_ROW_HI = JET_LANE_HI - 26, JET_ROW_LO = JET_LANE_LO - 26;
-let jetT = 0, jetLane = 1, nextJetX = 0, skyNextX = 0, skyAuto = true;
+let jetT = 0, jetLane = 1, skyNextX = 0, skyAuto = true;
+/* 高空补给空投：全局同一时刻只投一件，吸铁石 ↔ 背包 交替投放。
+   首件 9–11 秒到达；吃到后生效 10 秒（商店升级可延长）；到期后冷却 8–12 秒才投下一件；
+   任何高空增益生效期间暂停投放；漏吃滑出屏幕的 3–6 秒后原类型重投。 */
+const DROP_FIRST = [9, 11], DROP_CD = [8, 12], DROP_MISS = [3, 6], DROP_LEAD = 1.6, DROP_AHEAD = [40, 120];
+let dropKind = 'magnet', dropT = 0, dropPending = false;
 let runSpeed = TIERS[0].speed, sliding = false, slideHeld = false, keySlide = false;
 const slideIds = new Set();
 let jumpsUsed = 0, dblCount = 0, runTokens = 0, runBonus = 0, missionDoneCount = 0;
@@ -933,6 +939,21 @@ function addPowerup(x, y, kind = 'magnet') {
   powerups.push(obj);
   return obj;
 }
+/* 空投投放：在视野右缘外放一件高空道具并标记 drop（落点预告 / 漏吃重投 / 交替切换用） */
+function spawnDrop() {
+  const isJet = dropKind === 'jet';
+  const x = scrollX + viewWorldRight() + rand(DROP_AHEAD[0], DROP_AHEAD[1]);
+  const obj = addPowerup(x, GROUND - (isJet ? JET_H : MAGNET_H), dropKind);
+  obj.drop = true;
+  dropPending = true;
+  dropT = 0;
+  sfx('drop');
+}
+/* 高空增益到期后才起算下一件的冷却；只有空投件被吃后 dropT 为 0，
+   其它来源（开场磁力 / 贩卖机 / 调试投放）到期不会打断已有倒计时 */
+function armDropCooldown() {
+  if (!dropPending && dropT <= 0) dropT = rand(DROP_CD[0], DROP_CD[1]);
+}
 /* 弹射背包生效时，在前方空中随机铺两排金币（JET_ROW_HI 上排 / JET_ROW_LO 下排） */
 function fillSkyCoins() {
   if (jetT <= 0 || !skyAuto) return;
@@ -1064,19 +1085,7 @@ function clearEvent() { eventId = ''; eventName = ''; eventUntilMeters = 0; next
 function fillWorld() {
   let guard = 0;
   const reach = scrollX + viewWorldRight() + 300;
-  // 随机吸铁石：固定出现在高空（GROUND - MAGNET_H），单次跳跃够不到，必须二段跳
-  let mguard = 0;
-  while (nextMagnetX < reach && mguard++ < 4) {
-    const m = addPowerup(nextMagnetX, GROUND - MAGNET_H, 'magnet');
-    nextMagnetX += rand(1000, 1900);
-    for (const p of powerups) if (p.kind === 'jet' && !p.got && Math.abs(p.x - m.x) < 200) p.x = m.x + 216;
-  }
-  // 随机弹射背包：同样出现在高空，二段跳吃到后进入空中第二层
-  let jguard = 0;
-  while (nextJetX >= 0 && nextJetX < reach && jguard++ < 4) {
-    const jp = addPowerup(nextJetX, GROUND - JET_H, 'jet');
-    nextJetX = jp.x + rand(1000, 1900);
-  }
+  // 高空道具改由「空投」系统按 交替 / 冷却 规则投放（见 update 中的 drop 逻辑）
   while (nextSpawnX < reach && guard++ < 14) {
     if (nextSpawnX >= nextVehicleX) {
       const want = vPlan.length ? vPlan.shift() : 1 + ((Math.random() * 3) | 0);
@@ -1119,8 +1128,8 @@ function resetRun() {
   scrollX = 0; meters = 0; lastMilestone = 0;
   obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
   nextSpawnX = 610; nextVehicleX = 900; vPlan = [1, 2, 3];
-  nextMagnetX = 760 + rand(0, 420); magnetT = 0;
-  nextJetX = 1080 + rand(0, 520); jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
+  magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
+  dropKind = 'magnet'; dropT = rand(DROP_FIRST[0], DROP_FIRST[1]); dropPending = false;
   // 金币经济：商店升级带来的开局状态、自动贩卖机与复活次数
   shields = upgradeVal('shield'); coinBuffT = 0; runSpent = 0; reviveUsed = false; diedRide = 0;
   vending = []; nextVendX = 1500 + rand(0, 700); vendSeq = 0;
@@ -1165,6 +1174,7 @@ function startRun() {
 function goMenu() {
   state = 'menu'; obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0;
+  dropKind = 'magnet'; dropT = 0; dropPending = false;
   shields = 0; coinBuffT = 0; reviveUsed = false; vending = []; shopOpen = false;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; hitInv = 0; wrecks = [];
@@ -1216,6 +1226,7 @@ function bailRide() {
 function die(reason) {
   if (state !== 'playing') return;
   state = 'over'; overAt = performance.now(); overReason = reason || 'crash'; bird.dead = true;
+  if ((magnetT > 0 || jetT > 0) && !dropPending && dropT <= 0) dropT = rand(DROP_MISS[0], DROP_MISS[1]);
   magnetT = 0; jetT = 0; coinBuffT = 0; clearSkyCoins();
   diedRide = ride; crashedRide = ride; ride = 0; hitInv = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
@@ -1343,7 +1354,7 @@ function update(dt) {
     hintTimer -= dt;
     if (magnetT > 0) {
       magnetT = Math.max(0, magnetT - dt);
-      if (magnetT === 0) sfx('magnetOff');
+      if (magnetT === 0) { sfx('magnetOff'); armDropCooldown(); }
     }
     if (jetT > 0) {
       jetT = Math.max(0, jetT - dt);
@@ -1352,11 +1363,17 @@ function update(dt) {
         sfx('jetOff');
         hitInv = Math.max(hitInv, 1.25);
         clearSkyCoins();
+        armDropCooldown();
       }
     }
     if (coinBuffT > 0) {
       coinBuffT = Math.max(0, coinBuffT - dt);
       if (coinBuffT === 0) sfx('buffOff');
+    }
+    // 高空补给空投：没有任何高空增益生效时才推进倒计时；提前 DROP_LEAD 秒摆到前方做落点预告
+    if (!dropPending && dropT > 0 && magnetT <= 0 && jetT <= 0) {
+      dropT = Math.max(0, dropT - dt);
+      if (dropT <= DROP_LEAD) spawnDrop();
     }
     if (smashSlow > 0) smashSlow = Math.max(0, smashSlow - dt);
     runSpeed = curSpeed();
@@ -1459,6 +1476,11 @@ function update(dt) {
     obstacles = obstacles.filter(o => o.x + o.w >= scrollX - 130);
     // 金币会被吸铁石拉向角色，顺序不再保证：改用过滤回收
     tokens = tokens.filter(tk => !tk.got && tk.x >= scrollX - 60);
+    for (const p of powerups) if (p.drop && !p.got && p.x < scrollX - 90) {
+      // 空投件被漏掉：交替顺序不变，3–6 秒后同类型重投
+      dropPending = false;
+      dropT = rand(DROP_MISS[0], DROP_MISS[1]);
+    }
     powerups = powerups.filter(p => !p.got && p.x >= scrollX - 90);
     vending = vending.filter(v => !v.got && v.x >= scrollX - 120);
     while (vehicles.length && (vehicles[0].x < scrollX - 160 || vehicles[0].got)) vehicles.shift();
@@ -1498,6 +1520,12 @@ function update(dt) {
       const grabR = pw.kind === 'jet' ? JET_GRAB : MAGNET_GRAB;
       if (Math.hypot(pw.x - cx0, pw.y - cy0) < grabR) {
         pw.got = true;
+        if (pw.drop) {
+          // 空投件被吃：下一件换另一种；冷却等本次增益到期后再起算
+          dropPending = false;
+          dropT = 0;
+          dropKind = pw.kind === 'jet' ? 'magnet' : 'jet';
+        }
         if (pw.kind === 'jet') {
           const wasJet = jetT > 0;
           const dur = JET_DUR + upgradeVal('jet');
@@ -3173,6 +3201,33 @@ function drawMagnetIcon(x, y, s, rot = 0) {
   ctx.restore();
 }
 /* 空中的吸铁石道具：光晕 + 旋转磁力环 + 闪烁星 + 磁铁本体（标注「二段跳」） */
+/* 空投落点预告：道具正下方路面上的淡色脉冲圈 + 垂线，提前 1–2 秒告诉玩家该在哪起跳 */
+function drawDropMarker(sx, kind, ph) {
+  const jet = kind === 'jet';
+  const col = jet ? '255,186,88' : '96,206,255';
+  const pulse = 0.5 + 0.5 * Math.sin(time * 5.2 + ph);
+  const gy = GROUND + 34;
+  ctx.save();
+  // 垂直虚线：把高空道具和落点连起来
+  ctx.strokeStyle = `rgba(${col},${(0.3 + 0.18 * pulse).toFixed(3)})`;
+  ctx.lineWidth = 1.6; ctx.setLineDash([4, 7]); ctx.lineDashOffset = -time * 30;
+  ctx.beginPath(); ctx.moveTo(sx, 412); ctx.lineTo(sx, gy - 14); ctx.stroke();
+  ctx.setLineDash([]);
+  // 落点脉冲圈（路面椭圆，呼吸 + 向外扩散的第二圈）
+  ctx.fillStyle = `rgba(${col},.2)`;
+  ctx.beginPath(); ctx.ellipse(sx, gy, 25, 6.4, 0, 0, TAU); ctx.fill();
+  const rx = 26 + pulse * 8, ry = 6.6 + pulse * 1.9;
+  ctx.strokeStyle = `rgba(${col},${(0.72 + 0.28 * pulse).toFixed(3)})`;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.ellipse(sx, gy, rx, ry, 0, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = `rgba(${col},.32)`;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.ellipse(sx, gy, rx + 8, ry + 3, 0, 0, TAU); ctx.stroke();
+  // 中心向下的小 V，指明这是落点
+  ctx.strokeStyle = `rgba(${col},.96)`; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(sx - 8, gy - 2); ctx.lineTo(sx, gy + 3.2); ctx.lineTo(sx + 8, gy - 2); ctx.stroke();
+  ctx.restore();
+}
 function drawMagnetPickup(sx, y, ph) {
   const cy = y + Math.sin(time * 2.6 + ph) * 3.5;
   // 光晕
@@ -3928,6 +3983,7 @@ function render() {
       if (pw.got) continue;
       const sx = pw.x - scrollX;
       if (sx < xl - 50 || sx > xr + 40) continue;
+      if (pw.drop) drawDropMarker(sx, pw.kind, pw.ph);
       if (pw.kind === 'jet') drawJetpackPickup(sx, pw.y, pw.ph);
       else drawMagnetPickup(sx, pw.y, pw.ph);
     }
@@ -4275,6 +4331,7 @@ window.__game = {
   get tokensLeft() { return tokens.filter(t => !t.got).length; },
   get tokensPos() { return tokens.filter(t => !t.got).map(t => ({ x: +(t.x - scrollX).toFixed(1), y: +t.y.toFixed(1), mag: +(t.mag || 0).toFixed(2) })); },
   get powerups() { return powerups.map(p => ({ x: +(p.x - scrollX).toFixed(1), y: +p.y.toFixed(1), kind: p.kind, got: p.got })); },
+  get drop() { return { kind: dropKind, dir: { first: DROP_FIRST, cd: DROP_CD, miss: DROP_MISS, lead: DROP_LEAD }, t: +dropT.toFixed(3), pending: dropPending }; },
   get magnetTime() { return +magnetT.toFixed(3); },
   get magnetActive() { return magnetT > 0; },
   get magnetSpec() { return { dur: MAGNET_DUR, range: MAGNET_RANGE, pull: MAGNET_PULL, grab: MAGNET_GRAB, height: MAGNET_H }; },
@@ -4285,6 +4342,12 @@ window.__game = {
   get jetLane() { return jetLane; },
   get jetSpec() { return { dur: JET_DUR, height: JET_H, grab: JET_GRAB, laneHi: JET_LANE_HI, laneLo: JET_LANE_LO, rowHi: JET_ROW_HI, rowLo: JET_ROW_LO }; },
   get skyTokensPos() { return tokens.filter(t => t.sky && !t.got).map(t => ({ x: +(t.x - scrollX).toFixed(1), y: +t.y.toFixed(1) })); },
+  debugDropPreview(kind = 'magnet', dx = 300) {
+    const k = kind === 'jet' ? 'jet' : 'magnet';
+    const o = addPowerup(scrollX + dx, GROUND - (k === 'jet' ? JET_H : MAGNET_H), k);
+    o.drop = true;
+    return powerups.length - 1;
+  },
   debugJet(dx = 300, h = JET_H) { addPowerup(scrollX + dx, GROUND - h, 'jet'); return powerups.length - 1; },
   debugSetJet(t) {
     jetT = Math.max(0, +t || 0);
@@ -4351,7 +4414,8 @@ window.__game = {
   debugClear() {
     obstacles = []; tokens = []; vehicles = []; powerups = []; vending = [];
     jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
-    nextSpawnX = scrollX + 6000; nextVehicleX = scrollX + 6000; nextMagnetX = scrollX + 6000; nextJetX = scrollX + 6000;
+    nextSpawnX = scrollX + 6000; nextVehicleX = scrollX + 6000;
+    dropPending = false; dropT = 1e9;
     nextVendX = scrollX + 999999;
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
