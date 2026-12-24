@@ -718,7 +718,7 @@ let eventId = '', eventName = '', eventStartMeters = 0, eventUntilMeters = 0, ne
 let runGrade = 'C', newBestScore = false;
 const EVENTS = [
   { id: 'roadwork', name: '施工封路', desc: '连续路障 · 间距收紧', color: '#ff8a4c' },
-  { id: 'jam', name: '早高峰', desc: '人车混行 · 座驾更密', color: '#ffd23f' },
+  { id: 'jam', name: '早高峰', desc: '人车混行 · 堵车长龙 · 座驾更密', color: '#ffd23f' },
   { id: 'rain', name: '突降暴雨', desc: '雷击干扰 · 视线变差', color: '#8fc7ff' },
   { id: 'sprint', name: '长直道冲刺', desc: '提速 15% · 金币翻倍', color: '#7bf0b0' }
 ];
@@ -884,12 +884,86 @@ function spawnMover(sp, slotX, forceKind, forceDir, forceSpeed) {
   });
   return { kind, dir, vx, w: def.w, x0, arriveT, extra: def.extra };
 }
+/* ---------- 高难度长障碍：行驶的长编组大巴 / 堵在路上的车龙（单跳必跨不过，必须二段跳） ---------- */
+const BUS_H = 88, BUS_LEN_K = 0.60, BUS_MIN_W = 168, BUS_LEN_MAX = 520;
+const JAM_H = 52, JAM_LEN_K = 0.70, JAM_CAR_W = 78, JAM_CAR_PITCH = 82;
+const BUS_PALS = [
+  { body: '#4c9fe6', dark: '#2f7cbe', stripe: '#ffd23f', glass: '#d6efff' },
+  { body: '#48b995', dark: '#2e9374', stripe: '#ffe9a6', glass: '#dcf7ee' },
+  { body: '#ef7a55', dark: '#cc5a3a', stripe: '#fff0c0', glass: '#ffe9df' }
+];
+function hardObsChance() {
+  if (diffStage < 3) return 0;
+  let c = diffStage >= 4 ? 0.15 : 0.09;
+  if (eventId === 'jam') c += 0.11;
+  if (eventId === 'roadwork') c += 0.04;
+  if (eventId === 'sprint') c -= 0.05;
+  return clamp(c, 0, 0.32);
+}
+/* 堵车长度：按车速反推，保证「单跳滞空窗口（约 0.60 秒）× 车速」跨不过整排车 */
+function jamWidthFor(sp) {
+  const n = clamp(Math.ceil((sp * JAM_LEN_K - 4) / JAM_CAR_PITCH), 3, 7);
+  return n * JAM_CAR_PITCH - 4;
+}
+/* 长障碍需要二段跳，滞空/落地都比普通障碍久：紧挨在别的障碍后面（或别的障碍紧跟在长障碍后面）时，
+   玩家上一个跳跃还没落地就被贴脸，根本来不及再起跳。这里按“到达时刻”把槽位往后推：
+   保证「前一个障碍尾端越过玩家」到「本障碍/长障碍前端到达玩家」之间至少隔 LONG_GAP_T 秒。 */
+const LONG_GAP_T = 1.0, LONG_REF_X = 22;
+function longLeadSlotX(sp, x, vxNext) {
+  if (!obstacles.length) return x;
+  const prev = obstacles[obstacles.length - 1];
+  const prevRel = sp - (prev.vx || 0);
+  if (prevRel <= 0) return x;
+  const pf = scrollX + PX + LONG_REF_X;
+  const tailT = (prev.x + prev.w - pf) / prevRel;
+  const relNext = Math.max(40, sp - (vxNext || 0));
+  return Math.max(x, pf + relNext * (tailT + LONG_GAP_T));
+}
+/* 长障碍还没进入视野前按当前车速重算长度（大巴用相对接近速度） */
+function tuneLongObstacle(ob, sp) {
+  if (ob.type === 'jam') { ob.w = jamWidthFor(sp); return; }
+  if (ob.mk === 'bus') {
+    const rel = Math.max(140, sp - ob.vx);
+    ob.w = clamp(rel * BUS_LEN_K, BUS_MIN_W, BUS_LEN_MAX);
+  }
+}
+function spawnBus(sp, slotX) {
+  const dir = Math.random() < 0.46 ? 1 : -1;
+  const speed = rand(66, 100);
+  const vx = dir === 1 ? speed : -speed;
+  const rel = Math.max(140, sp - vx);
+  const w = clamp(rel * BUS_LEN_K, BUS_MIN_W, BUS_LEN_MAX);
+  slotX = longLeadSlotX(sp, slotX, vx);
+  const T = Math.max(0.85, (slotX - (scrollX + PX)) / sp);
+  let x0 = (scrollX + PX) + (sp - vx) * T;
+  const xMin = scrollX + viewWorldRight() + 40 + w;
+  if (x0 < xMin) x0 = xMin;
+  const arriveT = (x0 - (scrollX + PX)) / (sp - vx);
+  obstacles.push({
+    id: ++obSeq, x: x0, type: 'mover', mk: 'bus', dir, w, h: BUS_H,
+    passed: false, smashed: false, phased: false, seed: Math.random() * 10,
+    vx, baseVx: speed, minGap: 999
+  });
+  return { dir, vx, w, x0, arriveT, extra: 0.30 };
+}
+function spawnJam(sp, x) {
+  x = longLeadSlotX(sp, x, 0);
+  const w = jamWidthFor(sp);
+  obstacles.push({
+    id: ++obSeq, x, type: 'jam', w, h: JAM_H,
+    passed: false, smashed: false, phased: false, seed: Math.random() * 10,
+    vx: 0, minGap: 999
+  });
+  return x + w;
+}
 function obRect(ob) {
   if (ob.type === 'bar') return { x: ob.x + 3, y: GROUND - 43, w: ob.w - 6, h: 41 };
   if (ob.type === 'cone') return { x: ob.x + 4, y: GROUND - 27, w: ob.w - 8, h: 25 };
   if (ob.type === 'sweeper') return { x: ob.x + 5, y: GROUND - 47, w: ob.w - 10, h: 45 };
   if (ob.type === 'debris') return { x: ob.x + 5, y: ob.y + 2, w: ob.w - 10, h: ob.h - 4 };
+  if (ob.type === 'jam') return { x: ob.x + 4, y: GROUND - JAM_H, w: ob.w - 8, h: JAM_H - 2 };
   if (ob.type === 'mover') {
+    if (ob.mk === 'bus') return { x: ob.x + 6, y: GROUND - BUS_H, w: ob.w - 12, h: BUS_H - 2 };
     if (ob.mk === 'car') return { x: ob.x + 6, y: GROUND - 46, w: ob.w - 12, h: 44 };
     if (ob.mk === 'ebike') return { x: ob.x + 6, y: GROUND - 60, w: ob.w - 12, h: 58 };
     return { x: ob.x + 6, y: GROUND - 56, w: ob.w - 12, h: 54 };
@@ -1072,6 +1146,18 @@ function fillWorld() {
     if (weather.debris && Math.random() < DEBRIS_CHANCE) {
       const endX = spawnDebris(sp, nextSpawnX);
       nextSpawnX = endX + rest;
+    } else if (hardObsChance() > 0 && Math.random() < hardObsChance()) {
+      // 高难度长障碍：行驶的长编组大巴 / 堵在路上的车龙（都要二段跳才能跨过）
+      if (Math.random() < (eventId === 'jam' ? 0.64 : 0.46)) {
+        const endX = spawnJam(sp, nextSpawnX);
+        nextSpawnX = endX + rest * 1.12;
+      } else {
+        const b = spawnBus(sp, nextSpawnX);
+        // 下一位从「大巴尾端越过玩家」起算，别让玩家刚落下来就被下一个障碍贴脸
+        const tailT = (b.x0 + b.w - (scrollX + PX + LONG_REF_X)) / Math.max(40, sp - b.vx);
+        const gapSec = rest / sp + b.extra;
+        nextSpawnX = Math.max(b.x0 + b.w + 60, scrollX + PX + sp * (tailT + gapSec));
+      }
     } else if (meters >= 15 && Math.random() < moverChance()) {
       const m = spawnMover(sp, nextSpawnX);
       const gapSec = rest / sp + m.extra;
@@ -1423,6 +1509,12 @@ function update(dt) {
     fillSkyCoins();
     // 移动障碍：逆行的清扫车缓缓向左逼近
     for (const ob of obstacles) if (ob.vx) ob.x += ob.vx * dt;
+    // 长障碍（大巴 / 车龙）进入视野前按当前车速重算长度，保证单跳始终跨不过去
+    for (const ob of obstacles) {
+      if (ob.type === 'jam' || (ob.type === 'mover' && ob.mk === 'bus')) {
+        if (ob.x - scrollX > viewWorldRight() + 24) tuneLongObstacle(ob, curSpeed());
+      }
+    }
     obstacles = obstacles.filter(o => o.x + o.w >= scrollX - 130);
     // 金币会被吸铁石拉向角色，顺序不再保证：改用过滤回收
     tokens = tokens.filter(tk => !tk.got && tk.x >= scrollX - 60);
@@ -4922,8 +5014,175 @@ function drawCarMover(ob, sx) {
   ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(41, -24, 22, 0, TAU); ctx.fill();
   ctx.restore();
 }
+/* ---------- 长障碍绘制：行驶的大巴车（朝 +x，向左时整体水平翻转） ---------- */
+function drawBusMover(ob, sx) {
+  const w = ob.w, pal = BUS_PALS[Math.floor(ob.seed * 3.7) % BUS_PALS.length];
+  const dir = ob.dir || -1;
+  const hw = w / 2, top = -BUS_H, bot = -20;
+  ctx.save();
+  ctx.translate(sx + hw, GROUND);
+  ctx.fillStyle = 'rgba(10,30,30,.18)';
+  ctx.beginPath(); ctx.ellipse(0, -1, hw * 0.96, 6.2, 0, 0, TAU); ctx.fill();
+  if (dir < 0) ctx.scale(-1, 1);
+  const bob = Math.sin(time * 11 + ob.seed * 3) * 0.7;
+  ctx.translate(0, bob * 0.4);
+  const spin = time * 12;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 前灯光束（逆行迎面时照向玩家一侧）
+  if (dir < 0) {
+    ctx.fillStyle = 'rgba(255,246,190,.15)';
+    ctx.beginPath(); ctx.moveTo(hw - 4, -32); ctx.lineTo(hw + 56, -50); ctx.lineTo(hw + 56, -8); ctx.closePath(); ctx.fill();
+  }
+  // 车顶空调机组
+  ctx.fillStyle = pal.dark; ctx.strokeStyle = OL; ctx.lineWidth = 2.4;
+  const acW = Math.min(86, w * 0.32);
+  roundRectPath(-acW * 0.5, top - 7, acW, 9, 4); ctx.fill(); ctx.stroke();
+  // 车身
+  ctx.fillStyle = pal.body; ctx.strokeStyle = OL; ctx.lineWidth = 3;
+  roundRectPath(-hw + 3, top, w - 6, bot - top, 14); ctx.fill(); ctx.stroke();
+  // 涂装：下半深色裙边 + 腰线 + 顶部高光
+  ctx.save(); roundRectPath(-hw + 3, top, w - 6, bot - top, 14); ctx.clip();
+  ctx.fillStyle = pal.dark; ctx.fillRect(-hw, -31, w, 20);
+  ctx.fillStyle = pal.stripe; ctx.fillRect(-hw, -36, w, 5);
+  ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fillRect(-hw, top, w, 8);
+  ctx.restore();
+  // 前风挡 + 驾驶座剪影
+  ctx.fillStyle = pal.glass; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
+  roundRectPath(hw - 44, top + 8, 34, 30, 7); ctx.fill(); ctx.stroke();
+  ctx.save(); roundRectPath(hw - 44, top + 8, 34, 30, 7); ctx.clip();
+  ctx.fillStyle = 'rgba(31,51,62,.78)';
+  ctx.beginPath(); ctx.arc(hw - 20, -58, 3.4, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(hw - 20, -50, 6.4, 4.2, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.5)';
+  ctx.beginPath(); ctx.moveTo(hw - 41, -54); ctx.lineTo(hw - 32, -72); ctx.lineTo(hw - 27, -72); ctx.lineTo(hw - 36, -54); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // 侧窗 + 中门（按车长循环排列）
+  const x0 = -hw + 14, x1 = hw - 70, pitch = 30, paneW = 22;
+  const nWin = Math.max(2, Math.floor((x1 - x0 + 8) / pitch));
+  const doorAt = Math.floor((nWin - 1) * 0.52);
+  for (let i = 0; i < nWin; i++) {
+    const wx = x0 + i * pitch;
+    if (i === doorAt) {
+      ctx.fillStyle = pal.glass; ctx.strokeStyle = OL; ctx.lineWidth = 2;
+      roundRectPath(wx - 2, top + 10, paneW + 6, 42, 4); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(21,60,71,.55)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(wx + paneW / 2 + 1, top + 12); ctx.lineTo(wx + paneW / 2 + 1, top + 50); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.45)';
+      ctx.beginPath(); ctx.moveTo(wx, top + 14); ctx.lineTo(wx + 7, top + 14); ctx.lineTo(wx + 3, top + 34); ctx.lineTo(wx - 3, top + 34); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#22323c'; roundRectPath(wx - 4, top + 51, paneW + 10, 3.2, 1.6); ctx.fill();
+    } else {
+      ctx.fillStyle = pal.glass; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+      roundRectPath(wx, top + 12, paneW, 21, 4.5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.46)';
+      ctx.beginPath(); ctx.moveTo(wx + 3, top + 31); ctx.lineTo(wx + 9, top + 14); ctx.lineTo(wx + 13, top + 14); ctx.lineTo(wx + 7, top + 31); ctx.closePath(); ctx.fill();
+    }
+  }
+  // 腰线
+  ctx.strokeStyle = 'rgba(21,60,71,.3)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(-hw + 6, -44); ctx.lineTo(hw - 46, -44); ctx.stroke();
+  // 后视镜
+  ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(hw - 10, top + 12); ctx.lineTo(hw - 1, top + 8); ctx.stroke();
+  ctx.fillStyle = '#22323c'; roundRectPath(hw - 4, top + 5, 4, 9, 2); ctx.fill();
+  // 线路牌
+  ctx.fillStyle = '#ffe16a'; ctx.strokeStyle = OL; ctx.lineWidth = 1.5;
+  roundRectPath(hw - 44, top + 2.5, 28, 5, 2); ctx.fill(); ctx.stroke();
+  // 保险杠
+  ctx.fillStyle = '#22323c';
+  roundRectPath(hw - 10, -25, 8, 5.4, 2.4); ctx.fill();
+  roundRectPath(-hw + 2, -25, 8, 5.4, 2.4); ctx.fill();
+  // 车灯
+  ctx.fillStyle = '#fff7d6'; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  ctx.beginPath(); ctx.ellipse(hw - 7, -28.5, 3.1, 4.5, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ff5b4a';
+  ctx.beginPath(); ctx.ellipse(-hw + 7, -28.5, 3, 4.3, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  // 车轮：前轮 + 后轮（超长铰接再加一组中轮）
+  const wy = -10.5, wr = 11.5;
+  const wheelXs = w >= 330 ? [hw - 42, 0, -hw + 46] : [hw - 40, -hw + 44];
+  for (const wx of wheelXs) {
+    ctx.fillStyle = '#22323c'; ctx.beginPath(); ctx.arc(wx, wy - 1, wr + 3.4, Math.PI, TAU); ctx.fill();
+    drawWheel(wx, wy, wr, spin, '#fffdf2');
+  }
+  // 前灯柔光
+  const glow = ctx.createRadialGradient(hw - 6, -28, 2, hw - 6, -28, 26);
+  glow.addColorStop(0, dir < 0 ? 'rgba(255,246,190,.55)' : 'rgba(255,246,190,.26)');
+  glow.addColorStop(1, 'rgba(255,246,190,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(hw - 6, -28, 26, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+/* ---------- 长障碍绘制：堵在路上的车龙（静止，双闪 + 刹车灯 + 尾气） ---------- */
+function drawJamCar(cx, pal, seed, i, hot) {
+  const blink = 0.5 + 0.5 * Math.sin(time * 7 + i * 1.4 + seed * 2.3);
+  ctx.save();
+  ctx.translate(cx, GROUND);
+  ctx.scale(1.06, 1.06);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.translate(0, Math.sin(time * 19 + i * 1.9 + seed) * 0.45);
+  // 车顶双闪小灯
+  ctx.fillStyle = `rgba(255,170,60,${(0.35 + 0.65 * blink).toFixed(3)})`;
+  ctx.strokeStyle = OL; ctx.lineWidth = 1.6;
+  roundRectPath(-7, -48.5, 14, 4.4, 2); ctx.fill(); ctx.stroke();
+  // 车身下半
+  ctx.fillStyle = pal.body; ctx.strokeStyle = OL; ctx.lineWidth = 2.6;
+  roundRectPath(-38, -30, 76, 21, 9); ctx.fill(); ctx.stroke();
+  // 车顶
+  ctx.beginPath();
+  ctx.moveTo(-25, -29.5); ctx.quadraticCurveTo(-21, -45, -9, -45.5);
+  ctx.lineTo(7, -45.5); ctx.quadraticCurveTo(17, -45, 23, -29.5); ctx.closePath();
+  ctx.fillStyle = pal.body; ctx.fill(); ctx.stroke();
+  // 侧窗
+  ctx.fillStyle = pal.glass; ctx.strokeStyle = OL; ctx.lineWidth = 2;
+  roundRectPath(-18, -42.5, 13.4, 8.6, 2.4); ctx.fill(); ctx.stroke();
+  roundRectPath(-2, -42.5, 15, 8.6, 2.4); ctx.fill(); ctx.stroke();
+  // 驾驶座剪影
+  ctx.save(); roundRectPath(-2, -42.5, 15, 8.6, 2.4); ctx.clip();
+  ctx.fillStyle = 'rgba(31,51,62,.78)';
+  ctx.beginPath(); ctx.arc(6, -38.4, 2.5, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(6, -33.5, 5, 3.2, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+  // 腰线 / 门缝
+  ctx.strokeStyle = 'rgba(21,60,71,.32)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-36, -21.5); ctx.lineTo(36, -21.5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-2, -30); ctx.lineTo(-2, -11); ctx.stroke();
+  // 保险杠
+  ctx.fillStyle = '#22323c';
+  roundRectPath(-41, -17.5, 8, 6.4, 2.6); ctx.fill();
+  roundRectPath(34, -17.5, 8, 6.4, 2.6); ctx.fill();
+  // 车灯：尾灯（左，刹车常亮 + 红光）+ 前灯（右，暗）
+  ctx.fillStyle = '#ff5b4a'; ctx.strokeStyle = OL; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.ellipse(-38, -24, 3.4, 4.8, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff7d6';
+  ctx.beginPath(); ctx.ellipse(36.5, -24, 3.1, 4.4, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  const bg = ctx.createRadialGradient(-38, -24, 1.5, -38, -24, 20);
+  bg.addColorStop(0, 'rgba(255,96,74,.55)'); bg.addColorStop(1, 'rgba(255,96,74,0)');
+  ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(-38, -24, 20, 0, TAU); ctx.fill();
+  // 车轮（停着不转）
+  drawWheel(-24, -9.4, 9.6, seed + i, '#fffdf2');
+  drawWheel(24, -9.4, 9.6, seed + i, '#fffdf2');
+  // 尾气 / 热气（首尾两辆车冒气）
+  if (hot) {
+    for (let k = 0; k < 2; k++) {
+      const ph = mod(time * 0.9 + seed + i * 0.37 + k * 0.5, 1);
+      ctx.fillStyle = `rgba(255,248,230,${((1 - ph) * 0.34).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(-40 - ph * 12, -16 - ph * 20, 2.6 + ph * 4.2, 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+function drawJamObstacle(ob, sx) {
+  const n = Math.max(1, Math.round((ob.w + 4) / JAM_CAR_PITCH));
+  ctx.save();
+  ctx.fillStyle = 'rgba(10,30,30,.16)';
+  ctx.beginPath(); ctx.ellipse(sx + ob.w / 2, GROUND - 1.5, ob.w * 0.47, 5.4, 0, 0, TAU); ctx.fill();
+  for (let i = 0; i < n; i++) {
+    const pal = CAR_PALS[(Math.floor(ob.seed * 2.7) + i * 5) % CAR_PALS.length];
+    drawJamCar(sx + i * JAM_CAR_PITCH + JAM_CAR_W / 2, pal, ob.seed, i, i === 0 || i === n - 1);
+  }
+  ctx.restore();
+}
 function drawMoverObstacle(ob, sx) {
-  if (ob.mk === 'car') drawCarMover(ob, sx);
+  if (ob.mk === 'bus') drawBusMover(ob, sx);
+  else if (ob.mk === 'car') drawCarMover(ob, sx);
   else if (ob.mk === 'ebike') drawEbikeMover(ob, sx);
   else drawPedMover(ob, sx);
 }
@@ -5736,6 +5995,7 @@ function render() {
       else if (ob.type === 'cone') drawConeObstacle(ob, sx);
       else if (ob.type === 'sweeper') drawSweeperObstacle(ob, sx);
       else if (ob.type === 'debris') drawDebrisObstacle(ob, sx);
+      else if (ob.type === 'jam') drawJamObstacle(ob, sx);
       else if (ob.type === 'mover') drawMoverObstacle(ob, sx);
       else drawBannerObstacle(ob, sx);
     }
@@ -6177,6 +6437,23 @@ window.__game = {
   get debrisOn() { return !!weather.debris; },
   get movers() { return obstacles.filter(o => o.type === 'mover').map(o => ({ x: +(o.x - scrollX).toFixed(1), mk: o.mk, dir: o.dir, vx: +o.vx.toFixed(1), passed: o.passed, w: o.w })); },
   get moverChance() { return +moverChance().toFixed(3); },
+  get hardChance() { return +hardObsChance().toFixed(3); },
+  get busSpec() { return { h: BUS_H, lenK: BUS_LEN_K, minW: BUS_MIN_W, maxW: BUS_LEN_MAX }; },
+  get jamSpec() { return { h: JAM_H, lenK: JAM_LEN_K, carW: JAM_CAR_W, pitch: JAM_CAR_PITCH }; },
+  debugBus(dir = -1, dx = 520, speed = null) {
+    const sp = curSpeed();
+    const d = dir >= 0 ? 1 : -1;
+    const v = speed != null ? speed : 84;
+    const vx = d > 0 ? v : -v;
+    const rel = Math.max(140, sp - vx);
+    const w = clamp(rel * BUS_LEN_K, BUS_MIN_W, BUS_LEN_MAX);
+    obstacles.push({ id: ++obSeq, x: scrollX + dx, type: 'mover', mk: 'bus', dir: d, w, h: BUS_H, passed: false, smashed: false, phased: false, seed: Math.random() * 10, vx, baseVx: v, minGap: 999 });
+    return obstacles.length - 1;
+  },
+  debugJam(dx = 520) {
+    obstacles.push({ id: ++obSeq, x: scrollX + dx, type: 'jam', w: jamWidthFor(curSpeed()), h: JAM_H, passed: false, smashed: false, phased: false, seed: Math.random() *10, vx: 0, minGap: 999 });
+    return obstacles.length - 1;
+  },
   debugMover(kind, dir = -1, dx = 420, speed = null) {
     if (!MOVER_DEF[kind]) return -1;
     const d = dir >= 0 ? 1 : -1;
