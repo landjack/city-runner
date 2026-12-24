@@ -853,7 +853,7 @@ const HSR_BRIDGE_Y = 450, HSR_PIER_STEP = 96;
 const HSR_PAL = { body: '#f4f9f9', low: '#c9dfe4', win: '#2b5668', glass: '#1d3f4f', wheel: '#33505c', line: 'rgba(255,255,255,.55)', accent: '#f2b83c' };
 /* 暗天车厢灯亮起时各窗的亮度系数（轮换使用，有的窗亮、有的暗一点，像车厢里零散坐着的乘客） */
 const HSR_WIN_LIT = [0.96, 0.72, 0.9, 1, 0.68, 0.88, 0.94, 0.76, 0.98, 0.8, 0.7, 0.92];
-const HSR_FIRST = [3, 6], HSR_GAP = [8, 20], HSR_SPEED = [150, 210];
+const HSR_FIRST = [3, 6], HSR_GAP = [8, 20], HSR_SPEED = [200, 270];
 let hsr = { on: false, dir: -1, x: 0, v: 0, t: 5, lastDir: 1, runs: 0 };
 function hsrReset() {
   hsr.on = false; hsr.dir = -1; hsr.x = 0; hsr.v = 0;
@@ -862,9 +862,9 @@ function hsrReset() {
 }
 /* 背景 NPC 飞机：高空偶尔横穿的喷气客机（出现频率不高：开局 7–13s 首架，之后每架驶离后冷却 24–42s；
    方向交替、飞行高度 / 速度 / 涂装随机；画在天空层里、云朵之前，被云和楼群遮住形成纵深） */
-const PLANE_SCALE = 0.62;               // 远处客机：机身小一些，像在高空巡航
+const PLANE_SCALE = 0.52;               // 远处客机：再缩小一些，像在高空巡航
 const PLANE_TRAIL = 108;                // 局部坐标里机身中心到尾迹末端的长度
-const PLANE_BACK = 68;                  // 缩放后机身中心到尾迹末端的屏幕距离（≈108×0.62），用于出场 / 退场判定
+const PLANE_BACK = 58;                  // 缩放后机身中心到尾迹末端的屏幕距离（≈108×0.52=56.2，取 58 留余量），用于出场 / 退场判定
 const PLANE_EDGE = 14;
 const PLANE_FIRST = [7, 13], PLANE_GAP = [24, 42], PLANE_SPEED = [44, 66];
 const PLANE_ALT = [206, 286];           // 机身中心飞行高度（屏幕 y）：飞得更高，在 HUD 下方、天际线与地标上方的上层晴空带里
@@ -2610,11 +2610,16 @@ function drawWeatherIcon(id, x, y, s, col, boltCol) {
 }
 
 /* ---------- 背景高铁：随机往返（远景高架桥 + 8 节白色编组） ---------- */
+/* 左行视差补偿：高铁与远景楼群 / 桥墩同在远景层，背景本身以 0.12×路速向左滚动（s）。
+   左行若只按自身速度 v 左移，相对背景只有 v-s，看起来会比右行的 v+s 慢一大截；
+   因此左行时叠加 2s（左行 v+2s，相对背景 (v+2s)-s = v+s），两向相对背景的穿行速度一致。右行不变。 */
+const HSR_BG_K = 0.12, HSR_LEFT_COMP = 2 * HSR_BG_K;
+function hsrEffV() { return hsr.dir < 0 ? hsr.v + HSR_LEFT_COMP * runSpeed : hsr.v; }
 function updateHsr(dt) {
   const len = HSR_W * HSR_SCALE;
   const l = viewWorldLeft(), r = viewWorldRight();
   if (hsr.on) {
-    hsr.x += hsr.dir * hsr.v * dt;
+    hsr.x += hsr.dir * hsrEffV() * dt;
     if ((hsr.dir < 0 && hsr.x + len < l - 30) || (hsr.dir > 0 && hsr.x > r + 30)) {
       hsr.on = false;
       hsr.t = rand(HSR_GAP[0], HSR_GAP[1]);
@@ -2842,9 +2847,14 @@ function drawHsrScene() {
   }
 }
 /* ---------- 背景 NPC 飞机：远处的喷气客机不定时横穿天空（出现频率不高） ---------- */
+/* 云层向左漂移速度：scroll.cloud 以 0.05×路速累积再乘云速，另加天气风漂移（晴 0 / 小雨 8 / 台风 42） */
+function cloudDriftV() { return runSpeed * 0.05 * (weather.cloudSpeed === undefined ? 1 : weather.cloudSpeed) + (weather.cloudDrift || 0); }
+/* 左行视差补偿：飞机画在云层之前，左行时同样叠加 2×云层漂移（左行 v+2s，相对云层 (v+2s)-s = v+s），
+   否则左飞会跟着云一起往左“悬停”；右行不变 */
+function planeEffV() { return plane.dir < 0 ? plane.v + 2 * cloudDriftV() : plane.v; }
 function updatePlane(dt) {
   if (plane.on) {
-    plane.x += plane.dir * plane.v * dt;
+    plane.x += plane.dir * planeEffV() * dt;
     if ((plane.dir < 0 && plane.x + PLANE_BACK < -PLANE_EDGE) || (plane.dir > 0 && plane.x - PLANE_BACK > W + PLANE_EDGE)) {
       plane.on = false;
       plane.t = rand(PLANE_GAP[0], PLANE_GAP[1]);
@@ -6895,7 +6905,7 @@ window.__game = {
   get zoom() { return zoom; },
   get zoomTarget() { return zoomTarget; },
   get camLift() { return +camLift.toFixed(2); },
-  get hsr() { return { on: hsr.on, dir: hsr.dir, x: +hsr.x.toFixed(1), v: +hsr.v.toFixed(1), t: +hsr.t.toFixed(2), runs: hsr.runs, bridgeY: HSR_BRIDGE_Y, scale: HSR_SCALE, len: +(HSR_W * HSR_SCALE).toFixed(1) }; },
+  get hsr() { return { on: hsr.on, dir: hsr.dir, x: +hsr.x.toFixed(1), v: +hsr.v.toFixed(1), vEff: +hsrEffV().toFixed(1), t: +hsr.t.toFixed(2), runs: hsr.runs, bridgeY: HSR_BRIDGE_Y, scale: HSR_SCALE, len: +(HSR_W * HSR_SCALE).toFixed(1) }; },
   debugHsr(dir = -1, x = null) {
     const len = HSR_W * HSR_SCALE;
     hsr.dir = dir < 0 ? -1 : 1; hsr.lastDir = hsr.dir;
@@ -6905,7 +6915,7 @@ window.__game = {
     return hsr.x;
   },
   debugHsrOff(t = 0) { hsr.on = false; hsr.t = Math.max(0, +t || 0); return hsr.t; },
-  get plane() { return { on: plane.on, dir: plane.dir, x: +plane.x.toFixed(1), y: +plane.y.toFixed(1), bob: +(Math.sin(time * 1.5 + plane.phase) * 1.7).toFixed(2), v: +plane.v.toFixed(1), t: +plane.t.toFixed(2), runs: plane.runs, livery: plane.livery, scale: PLANE_SCALE, back: PLANE_BACK, edge: PLANE_EDGE, first: PLANE_FIRST.slice(), gap: PLANE_GAP.slice(), speed: PLANE_SPEED.slice(), alt: PLANE_ALT.slice() }; },
+  get plane() { return { on: plane.on, dir: plane.dir, x: +plane.x.toFixed(1), y: +plane.y.toFixed(1), bob: +(Math.sin(time * 1.5 + plane.phase) * 1.7).toFixed(2), v: +plane.v.toFixed(1), vEff: +planeEffV().toFixed(1), cloudDrift: +cloudDriftV().toFixed(1), t: +plane.t.toFixed(2), runs: plane.runs, livery: plane.livery, scale: PLANE_SCALE, back: PLANE_BACK, edge: PLANE_EDGE, first: PLANE_FIRST.slice(), gap: PLANE_GAP.slice(), speed: PLANE_SPEED.slice(), alt: PLANE_ALT.slice() }; },
   debugPlane(dir = -1, x = null, y = null, livery = null) {
     plane.dir = dir < 0 ? -1 : 1; plane.lastDir = plane.dir;
     plane.v = rand(PLANE_SPEED[0], PLANE_SPEED[1]);
