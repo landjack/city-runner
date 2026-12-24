@@ -180,7 +180,7 @@
 
 每座城市有独立配色与程序化天际线，地标以剪影形式循环出现，不带文字标签：
 
-- **广州**：7 个手绘稿造型的矢量地标——阶梯顶高塔、双天线塔楼、折面屋顶建筑、城市综合体（镂空透天）、广州塔（小蛮腰）、菱形网格塔楼、拱桥与伴塔；地标间距 185（画在近景天际线之前，低矮建筑不被遮挡，循环跨度 2300）
+- **广州**：7 个手绘稿造型的矢量地标——阶梯顶高塔、双天线塔楼、折面屋顶建筑、城市综合体（镂空透天）、广州塔（小蛮腰）、菱形网格塔楼、拱桥与伴塔。与其他城市不同，广州地标**静止在远景、不随地面滚动**：固定画在屏幕 x=250 处（`GZ_LM_X`，绘于近景天际线之后，低矮建筑不会被楼群遮挡），每跑 **200 米**（`GZ_LM_EVERY`）用 1 秒交叉淡入淡出切换到下一个地标，7 个循环，因此同屏永远只出现一座地标；镜头拉远（`zoom` 变化）时由 `drawGzStaticLandmark()` 反算世界坐标补偿，保证屏幕位置不动
 - **深圳**：平安国际金融中心、京基100、华润大厦（春笋）、地王大厦、大运中心、华联大厦（大钟楼）
 - **汕头**：小公园中山纪念亭、海湾大桥、潮博中心、特区雕塑、南澳大桥、北回归线标志塔
 - **饶平**：石壁山粤东一壁、饶平电视塔、道韵楼、黄冈丁未革命塑像、唐商广场
@@ -192,7 +192,7 @@
 - 世界层以角色与地面为锚点按 `zoom` 缩放，天空固定在屏幕空间，速度线与 HUD 在屏幕空间绘制
 - 存档字段：`best`（每城最佳米数）、`bestAll`（全城最佳）、`bestScore`（每城最高分）、`bestWeather`（每天气最佳）、`tokens`（金币钱包余额）、`weather`（主菜单选定的起始天气）、`missions`（今日任务）等；旧存档缺失字段自动补默认值；旧版「通勤商店」的 `upgrades` 字段在读取时丢弃（不参与任何计算），下次保存后不再写出
 - 背景乐调度器使用 `setInterval` 提前 0.28 秒排程八分音符步进，静音时总线增益平滑归零；切到后台再回来会自动重新对齐节拍
-- 广州矢量地标：`drawGzStep / drawGzTwin / drawGzRoofHall / drawGzComplex / drawGzCanton / drawGzDiagrid / drawGzBridge` 七个函数内联在 `drawLandmarks` 之前，统一经 `gzFrame()` 在草图坐标系里拼装，沿用 `L.body / L.low / L.line / L.accent` 调色板（无位图、无外部资源）；广州 `landmarks` 每项 `{ x, draw }`，`lmSpan: 2300`
+- 广州矢量地标：`drawGzStep / drawGzTwin / drawGzRoofHall / drawGzComplex / drawGzCanton / drawGzDiagrid / drawGzBridge` 七个函数内联在 `drawLandmarks` 之前，统一经 `gzFrame()` 在草图坐标系里拼装，沿用 `L.body / L.low / L.line / L.accent` 调色板（无位图、无外部资源）；广州 `landmarks` 每项 `{ x, draw }`（`x` 仅保留作标志，静止层不再按 `x`/`lmSpan` 排布），状态 `gzLmIdx / gzLmPrev / gzLmFadeT` 在 `resetRun()` 重置，切换与淡入在 `update()` 内推进，`drawBackdrop()` 里广州改调 `drawGzStaticLandmark()`，其他城市仍走 `drawLandmarks(scroll.lm)` 循环滚动
 - 天气层在场景之后、HUD 之前以屏幕空间绘制：天空混色、乌云、雾团、斜雨、地面水花、风线落叶、闪电与全屏闪光；事件「突降暴雨」复用同一套雨景与闪电，但可在任意天气触发
 - 暴雨积水（`floodedNow()`：暴雨天气，或事件「突降暴雨」播放中）分两层绘制：**世界层** `drawFloodStreet()` 在 `drawStreet()` 末尾覆盖整条路面——深青蓝水层渐变、路沿亮水线、流动的横向波光、随水波轻晃的楼影 / 霓虹倒影、循环滚动的 24 个水洼 `drawPuddle()`（水面高光、灯影竖条、雨点涟漪）；**屏幕层** `drawFloodRipples()` 在雨丝之后叠加 26 组扩散涟漪与溅起的小水柱。角色 / 车轮脚下另有随 `time` 扩散的椭圆涟漪，滑板与各档座驾持续溅起 `water: true` 的水滴粒子（沿速度方向拉长绘制）
 - 积水阻力由 `STORM_DRAG = 0.88` 统一控制：`curSpeed()` 在冲刺加成之后、雪糕筒减速之前乘入；起跳、滑行、落地与 `startRun()` 都会按 `floodedNow()` 改用 `splashBurst()` 水花；落地在贴地吸附帧（`y ∈ [GROUND-0.5, GROUND)`）也会补触发落地水花与落地音效

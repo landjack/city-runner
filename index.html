@@ -686,6 +686,9 @@ let jumpFlash = 0, landFlash = 0, hintTimer = 0, toast = { text: '', until: 0 };
 let best = 0;
 let overBtn = { again: null, city: null, revive: null };
 const scroll = { cloud: 0, far: 0, lm: 0, near: 0, road: 0 };
+/* 广州地标：静止在远景不随地面滚动，每跑 GZ_LM_EVERY 米交叉淡入淡出换下一个 */
+const GZ_LM_X = 250, GZ_LM_EVERY = 200, GZ_LM_FADE = 1.0;
+let gzLmIdx = 0, gzLmPrev = -1, gzLmFadeT = 1;
 if (!WEATHER_MAP[store.weather]) store.weather = 'sunny';
 let weatherId = store.weather;
 let weather = WEATHER_MAP[weatherId];
@@ -1070,6 +1073,7 @@ function fillWorld() {
 /* ---------- 跑局流程 ---------- */
 function resetRun() {
   scrollX = 0; meters = 0; lastMilestone = 0;
+  gzLmIdx = 0; gzLmPrev = -1; gzLmFadeT = 1;
   obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
   nextSpawnX = 610; nextVehicleX = 900; vPlan = [1, 2, 3];
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
@@ -1304,6 +1308,11 @@ function update(dt) {
     const dx = runSpeed * dt;
     scrollX += dx;
     scroll.cloud += dx * 0.05; scroll.far += dx * 0.12; scroll.lm += dx * 0.22; scroll.near += dx * 0.36; scroll.road += dx;
+    if (cityId === 'guangzhou') {
+      const gzNext = Math.floor(scrollX / 10 / GZ_LM_EVERY) % city.landmarks.length;
+      if (gzNext !== gzLmIdx) { gzLmPrev = gzLmIdx; gzLmIdx = gzNext; gzLmFadeT = 0; }
+      if (gzLmFadeT < 1) gzLmFadeT = Math.min(1, gzLmFadeT + dt / GZ_LM_FADE);
+    }
     addMission('dist', dx / 10);
     // 通勤分 = 里程 × 连击倍率 × 天气倍率
     score += (dx / 10) * comboMult() * weatherMult();
@@ -2029,6 +2038,24 @@ function drawLandmarks(offset, baseY) {
     }
   }
 }
+/* 广州专用：单个地标固定在屏幕 (GZ_LM_X, GROUND+2) 处不随滚动移动；
+   世界层的 zoom 缩放由这里反算补偿，保证屏幕位置不动（尺寸随镜头拉远略缩） */
+function drawGzStaticLandmark() {
+  const n = city.landmarks.length;
+  const k = state === 'menu' ? 1 : zoom;
+  const wx = PX + (GZ_LM_X - PX) / k;
+  const wy = (GROUND + 2 - (GROUND - 240) * (1 - k)) / k;
+  const drawAt = (i, a) => {
+    ctx.save(); ctx.globalAlpha = a; city.landmarks[i % n].draw(wx, wy, city.lm); ctx.restore();
+  };
+  if (gzLmPrev >= 0 && gzLmFadeT < 1) {
+    const e = gzLmFadeT * gzLmFadeT * (3 - 2 * gzLmFadeT);
+    drawAt(gzLmPrev, 1 - e);
+    drawAt(gzLmIdx, e);
+  } else {
+    drawAt(gzLmIdx, 1);
+  }
+}
 function drawStormClouds(shift) {
   const col = weather.stormCloud || '#394757';
   for (let i = 0; i < 7; i++) {
@@ -2285,7 +2312,7 @@ function drawBackdrop() {
   const lmFront = cityId === 'guangzhou';
   if (!lmFront) drawLandmarks(scroll.lm, GROUND + 2);
   drawSkylineRow(sk.near, scroll.near, GROUND + 2, { main: city.mid, alt: city.near }, city.bldg.line, 'rgba(255,240,190,.55)');
-  if (lmFront) drawLandmarks(scroll.lm, GROUND + 2);
+  if (lmFront) drawGzStaticLandmark();
 }
 function drawBackground() {
   drawSky();
