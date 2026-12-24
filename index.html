@@ -492,11 +492,11 @@ function outfitFor(charId, skinIdx) {
 
 /* 天气：晴天 / 大雾 / 暴雨(带闪电) / 小雨 / 台风 */
 const WEATHERS = [
-  { id: 'sunny', name: '晴天', mult: 1.0, skyMix: 0, sun: 1, cloud: '#ffffff', cloudA: 1, cloudSpeed: 1, cloudDrift: 0, cloudScale: 1 },
-  { id: 'drizzle', name: '小雨', mult: 1.15, skyTop: '#6f8a9d', skyBot: '#c5d2d5', skyMix: 0.6, sun: 0.16, sunTint: '#f4f7ef', cloud: '#e8eff1', cloudA: 0.72, cloudSpeed: 1.15, cloudDrift: 8, cloudScale: 1.25, dark: 'rgba(16,34,48,.07)', rain: { n: 54, speed: 690, len: 12, alpha: 0.34, wind: -0.14, width: 1.25 }, splash: 0.55 },
-  { id: 'fog', name: '大雾', mult: 1.25, skyTop: '#b6c5c8', skyBot: '#e3e8e3', skyMix: 0.76, sun: 0.22, sunTint: '#fff1cd', cloud: '#ffffff', cloudA: 0.3, cloudSpeed: 0.55, cloudDrift: 3, cloudScale: 1.15, fog: 1 },
-  { id: 'storm', name: '暴雨', mult: 1.4, skyTop: '#1b2838', skyBot: '#465b6c', skyMix: 0.83, sun: 0, cloud: '#3a4858', cloudA: 0.86, cloudSpeed: 1.75, cloudDrift: 14, cloudScale: 1.2, stormCloud: '#344252', stormAlpha: 0.95, dark: 'rgba(8,20,34,.24)', rain: { n: 150, speed: 1180, len: 28, alpha: 0.52, wind: -0.3, width: 1.75 }, splash: 1, lightning: 1, drag: 0.88, wet: 1 },
-  { id: 'typhoon', name: '台风', mult: 1.5, skyTop: '#253746', skyBot: '#637981', skyMix: 0.78, sun: 0, cloud: '#3d4e5b', cloudA: 0.9, cloudSpeed: 3.2, cloudDrift: 42, cloudScale: 1.3, stormCloud: '#364754', stormAlpha: 0.95, dark: 'rgba(8,22,34,.22)', rain: { n: 170, speed: 1520, len: 38, alpha: 0.5, wind: -0.78, width: 1.9 }, splash: 1, wind: 1, leaves: 1, debris: 1 }
+  { id: 'sunny', name: '晴天', mult: 1.0, skyMix: 0, sun: 1, lamp: 0, cloud: '#ffffff', cloudA: 1, cloudSpeed: 1, cloudDrift: 0, cloudScale: 1 },
+  { id: 'drizzle', name: '小雨', mult: 1.15, skyTop: '#6f8a9d', skyBot: '#c5d2d5', skyMix: 0.6, sun: 0.16, lamp: 0.45, sunTint: '#f4f7ef', cloud: '#e8eff1', cloudA: 0.72, cloudSpeed: 1.15, cloudDrift: 8, cloudScale: 1.25, dark: 'rgba(16,34,48,.07)', rain: { n: 54, speed: 690, len: 12, alpha: 0.34, wind: -0.14, width: 1.25 }, splash: 0.55 },
+  { id: 'fog', name: '大雾', mult: 1.25, skyTop: '#b6c5c8', skyBot: '#e3e8e3', skyMix: 0.76, sun: 0.22, lamp: 0.3, sunTint: '#fff1cd', cloud: '#ffffff', cloudA: 0.3, cloudSpeed: 0.55, cloudDrift: 3, cloudScale: 1.15, fog: 1 },
+  { id: 'storm', name: '暴雨', mult: 1.4, skyTop: '#1b2838', skyBot: '#465b6c', skyMix: 0.83, sun: 0, lamp: 1, cloud: '#3a4858', cloudA: 0.86, cloudSpeed: 1.75, cloudDrift: 14, cloudScale: 1.2, stormCloud: '#344252', stormAlpha: 0.95, dark: 'rgba(8,20,34,.24)', rain: { n: 150, speed: 1180, len: 28, alpha: 0.52, wind: -0.3, width: 1.75 }, splash: 1, lightning: 1, drag: 0.88, wet: 1 },
+  { id: 'typhoon', name: '台风', mult: 1.5, skyTop: '#253746', skyBot: '#637981', skyMix: 0.78, sun: 0, lamp: 0.9, cloud: '#3d4e5b', cloudA: 0.9, cloudSpeed: 3.2, cloudDrift: 42, cloudScale: 1.3, stormCloud: '#364754', stormAlpha: 0.95, dark: 'rgba(8,22,34,.22)', rain: { n: 170, speed: 1520, len: 38, alpha: 0.5, wind: -0.78, width: 1.9 }, splash: 1, wind: 1, leaves: 1, debris: 1 }
 ];
 const WEATHER_IDS = WEATHERS.map(w => w.id);
 const WEATHER_MAP = {};
@@ -851,6 +851,8 @@ const HSR_W = 1076, HSR_BOT = 62.2, HSR_SCALE = 0.40;
 const HSR_HEAD_W = 120, HSR_CAR_W = 130, HSR_MID_GAP = 8;
 const HSR_BRIDGE_Y = 450, HSR_PIER_STEP = 96;
 const HSR_PAL = { body: '#f4f9f9', low: '#c9dfe4', win: '#2b5668', glass: '#1d3f4f', wheel: '#33505c', line: 'rgba(255,255,255,.55)', accent: '#f2b83c' };
+/* 暗天车厢灯亮起时各窗的亮度系数（轮换使用，有的窗亮、有的暗一点，像车厢里零散坐着的乘客） */
+const HSR_WIN_LIT = [0.96, 0.72, 0.9, 1, 0.68, 0.88, 0.94, 0.76, 0.98, 0.8, 0.7, 0.92];
 const HSR_FIRST = [3, 6], HSR_GAP = [8, 20], HSR_SPEED = [150, 210];
 let hsr = { on: false, dir: -1, x: 0, v: 0, t: 5, lastDir: 1, runs: 0 };
 function hsrReset() {
@@ -872,6 +874,8 @@ const PLANE_LIVERY = [
   { body: '#faf8f1', belly: '#d4d2c6', tail: '#f0a92c', stripe: '#1f6f8b', engine: '#e3dfd0', dark: '#2a4a58' },
   { body: '#f4f9f8', belly: '#c4d6d4', tail: '#1fa185', stripe: '#1fa185', engine: '#d8e6e2', dark: '#20464e' }
 ];
+/* 暗天客舱窗亮灯时 10 扇窗各自的亮度（有的座位亮、有的暗，像客舱里零散亮着的阅读灯） */
+const PLANE_WIN_LIT = [0.96, 0.72, 0.9, 1, 0.8, 0.93, 0.68, 0.97, 0.84, 0.76];
 let plane = { on: false, dir: 1, x: 0, y: 150, v: 56, t: 10, lastDir: -1, runs: 0, livery: 0, phase: 0 };
 function planeReset() {
   plane.on = false; plane.dir = 1; plane.x = 0; plane.y = 150; plane.v = 56;
@@ -911,6 +915,12 @@ function fmtMult(m) { return '×' + (m || 1).toFixed(2); }
 const STORM_DRAG = 0.88;
 /* 积水与拖速都用连续值：天气过渡期间暴雨的积水、×0.88 拖速随过渡比例渐变 */
 function floodedAmt() { return (eventId === 'rain' && state === 'playing') ? 1 : clamp(weather.wet || 0, 0, 1); }
+/* 天色暗度 / 灯光系数：0 = 白天明亮（飞机、高铁不开灯），1 = 暴雨那种暗天（灯光全开）。
+   每档天气在 WEATHERS 里有自己的 lamp 值，换天过渡时由 blendWeather 连续混合；突降暴雨事件也会让天色变暗到 0.7 */
+function lampAmt() {
+  const base = clamp(weather.lamp || 0, 0, 1);
+  return (eventId === 'rain' && state === 'playing') ? Math.max(base, 0.7) : base;
+}
 function floodedNow() { return floodedAmt() > 0.5; }
 function dragNow() { const d = weather.drag == null ? 1 : weather.drag; return (eventId === 'rain' && state === 'playing') ? Math.min(d, STORM_DRAG) : d; }
 function dragFactor() { return dragNow(); }
@@ -2658,18 +2668,29 @@ function hsrDraw(x, y, S) {
   for (const c of cars) for (const wx of [14, 26, 104, 116]) wheelAt(c + wx);
   for (const wx of [84, 100]) wheelAt(wx);            // 尾车（镜像：20→100、36→84）
   for (const wx of [20, 36]) wheelAt(headX + wx);     // 头车
+  // 天色暗度：0 = 白天（车窗只是暗色玻璃，不开灯），越大车厢灯 / 车头大灯 / 车尾红灯越亮（随天气过渡连续变化）
+  const lamp = lampAmt();
+  // 暗天需要点亮的车窗（中间车厢 + 两头驾驶室）：记录局部坐标与各自的亮度系数
+  const winLit = [];
   // 中间车厢
   const roofLine = (x0, x1) => {
     ctx.strokeStyle = C.line; ctx.lineWidth = 1.0; ctx.globalAlpha = 0.8;
     ctx.beginPath(); ctx.moveTo(x0, 27.5); ctx.lineTo(x1, 27.5); ctx.stroke();
     ctx.globalAlpha = 1;
   };
-  for (const c of cars) {
+  for (let ci = 0; ci < cars.length; ci++) {
+    const c = cars[ci];
     shape(() => { rr(c, 24, HSR_CAR_W, 32, 5); }, C.body);
     shape(() => { ctx.rect(c, 51.5, HSR_CAR_W, 3.6); }, C.low);
     line([[c + 2, 45], [c + HSR_CAR_W - 2, 45]], C.accent, 2.3);
-    for (const wx of [10, 24, 38, 79, 93, 107]) shape(() => { rr(c + wx, 30, 11, 8, 2.6); }, C.win);
+    const wxs = [10, 24, 38, 79, 93, 107];
+    for (let wi = 0; wi < wxs.length; wi++) {
+      const wx = wxs[wi];
+      shape(() => { rr(c + wx, 30, 11, 8, 2.6); }, C.win);
+      winLit.push({ x: c + wx, y: 30, w: 11, h: 8, r: 2.6, k: HSR_WIN_LIT[(wi + ci * 3) % HSR_WIN_LIT.length] });
+    }
     shape(() => { rr(c + 60, 30.5, 10, 7, 2.2); }, C.win);
+    winLit.push({ x: c + 60, y: 30.5, w: 10, h: 7, r: 2.2, k: HSR_WIN_LIT[(6 + ci * 3) % HSR_WIN_LIT.length] });
     line([[c + 56, 27], [c + 56, 52.5]], C.line, 1.1);
     line([[c + 72, 27], [c + 72, 52.5]], C.line, 1.1);
     roofLine(c + 4, c + HSR_CAR_W - 4);
@@ -2686,7 +2707,12 @@ function hsrDraw(x, y, S) {
       ctx.closePath();
     }, C.body);
     shape(() => { ctx.rect(0, 51.5, 94, 3.6); }, C.low);
-    for (const wx of [10, 24, 38]) shape(() => { rr(wx, 30, 11, 8, 2.6); }, C.win);
+    const hw = [10, 24, 38];
+    for (let wi = 0; wi < hw.length; wi++) {
+      const wx = hw[wi];
+      shape(() => { rr(wx, 30, 11, 8, 2.6); }, C.win);
+      winLit.push({ x: flip ? ox + HSR_HEAD_W - wx - 11 : ox + wx, y: 30, w: 11, h: 8, r: 2.6, k: HSR_WIN_LIT[(wi + (flip ? 1 : 4)) % HSR_WIN_LIT.length] });
+    }
     ctx.strokeStyle = C.accent; ctx.lineWidth = 2.3;
     ctx.beginPath();
     ctx.moveTo(2, 45); ctx.lineTo(76, 45);
@@ -2699,6 +2725,21 @@ function hsrDraw(x, y, S) {
       ctx.bezierCurveTo(98, 38.2, 82, 34.6, 64, 34);
       ctx.closePath();
     }, C.glass);
+    if (lamp > 0.01) {
+      // 暗天驾驶室亮灯：风挡透出暖光，周围晕开一圈
+      shape(() => {
+        ctx.moveTo(65, 27.4);
+        ctx.bezierCurveTo(85, 27.2, 104, 31.6, 111.2, 42.2);
+        ctx.quadraticCurveTo(113.2, 45.2, 108.2, 47.6);
+        ctx.bezierCurveTo(98, 38.2, 82, 34.6, 64, 34);
+        ctx.closePath();
+      }, `rgba(255,230,170,${(lamp * 0.6).toFixed(3)})`);
+      const cg = ctx.createRadialGradient(88, 37, 1, 88, 37, 26);
+      cg.addColorStop(0, `rgba(255,226,160,${(0.34 * lamp).toFixed(3)})`);
+      cg.addColorStop(0.5, `rgba(255,206,120,${(0.13 * lamp).toFixed(3)})`);
+      cg.addColorStop(1, 'rgba(255,196,100,0)');
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(88, 37, 26, 0, TAU); ctx.fill();
+    }
     shape(() => { ctx.arc(112.8, 50.6, 1.7, 0, TAU); }, C.accent);
     roofLine(4, 52);
     ctx.restore();
@@ -2719,6 +2760,52 @@ function hsrDraw(x, y, S) {
   };
   panto(cars[1] + 80);
   panto(cars[4] + 80);
+  // 暗天灯光：车厢客舱灯、车头白色大灯 + 前照光束、车尾红色尾灯（全部随 lamp 连续淡入）
+  if (lamp > 0.01) {
+    ctx.save();
+    // 客舱灯：先在每扇窗外晕开一圈暖光（叠成一串柔和灯带），再把窗格点亮
+    for (const w of winLit) {
+      const ccx = w.x + w.w / 2, ccy = w.y + w.h / 2;
+      const g = ctx.createRadialGradient(ccx, ccy, 0.8, ccx, ccy, 16);
+      g.addColorStop(0, `rgba(255,202,108,${(0.34 * lamp * w.k).toFixed(3)})`);
+      g.addColorStop(0.5, `rgba(255,188,90,${(0.13 * lamp * w.k).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255,180,80,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ccx, ccy, 16, 0, TAU); ctx.fill();
+    }
+    for (const w of winLit) {
+      const a = clamp(lamp * (0.7 + 0.3 * w.k), 0, 1);
+      shape(() => { rr(w.x, w.y, w.w, w.h, w.r); }, `rgba(255,${Math.round(196 + 24 * w.k)},${Math.round(92 + 36 * w.k)},${a.toFixed(3)})`);
+      shape(() => { rr(w.x + 1.5, w.y + 1.2, w.w - 3, w.h * 0.4, 1.4); }, `rgba(255,248,214,${(a * 0.42).toFixed(3)})`);
+    }
+    // 车头大灯：灯芯 + 光晕 + 沿行驶方向照出的锥形光束（整列车翻转时一起转向）
+    const hx = headX + 110.5, hy = 48.2;
+    const beam = ctx.createLinearGradient(hx, 0, hx + 190, 0);
+    beam.addColorStop(0, `rgba(255,242,200,${(0.42 * lamp).toFixed(3)})`);
+    beam.addColorStop(0.42, `rgba(255,236,186,${(0.16 * lamp).toFixed(3)})`);
+    beam.addColorStop(1, 'rgba(255,236,180,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath(); ctx.moveTo(hx, hy - 3.2); ctx.lineTo(hx + 190, hy - 17); ctx.lineTo(hx + 190, hy + 19); ctx.lineTo(hx, hy + 3.4); ctx.closePath(); ctx.fill();
+    const hg = ctx.createRadialGradient(hx, hy, 0.6, hx, hy, 24);
+    hg.addColorStop(0, `rgba(255,252,236,${(0.85 * lamp).toFixed(3)})`);
+    hg.addColorStop(0.32, `rgba(255,238,188,${(0.4 * lamp).toFixed(3)})`);
+    hg.addColorStop(1, 'rgba(255,230,170,0)');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, 24, 0, TAU); ctx.fill();
+    ctx.fillStyle = `rgba(255,253,242,${(0.8 + 0.2 * lamp).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(hx, hy, 3.2, 0, TAU); ctx.fill();
+    // 车尾红色尾灯两盏 + 红色光晕
+    for (const [lx, ly, lr] of [[7.2, 49.2, 3.2], [18.8, 50.8, 2.8]]) {
+      const tg = ctx.createRadialGradient(lx, ly, 0.5, lx, ly, 16);
+      tg.addColorStop(0, `rgba(255,70,56,${(0.62 * lamp).toFixed(3)})`);
+      tg.addColorStop(0.45, `rgba(255,62,48,${(0.24 * lamp).toFixed(3)})`);
+      tg.addColorStop(1, 'rgba(255,60,50,0)');
+      ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(lx, ly, 16, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(255,74,58,${(0.72 + 0.28 * lamp).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(lx, ly, lr, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(255,176,154,${(0.42 + 0.3 * lamp).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(lx, ly, lr * 0.38, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
   ctx.restore();
 }
 /* 远景高架桥 + 列车：画在远天际线之前（桥墩被楼群遮住，桥面与列车从楼顶上方驶过） */
@@ -2822,6 +2909,8 @@ function planeDraw(cx, cy, dir, liveryIdx, S, t) {
   ctx.lineTo(-36, 10.3);
   ctx.quadraticCurveTo(-54, 10.0, -63.5, 1.8);
   ctx.closePath(); ctx.fill();
+  // 天色暗度：0 = 白天（窗户只是暗色玻璃），越大客舱灯 / 防撞灯越亮（随天气过渡连续变化）
+  const lamp = lampAmt();
   // 机腹、腰线、客舱窗、驾驶舱风挡（裁剪在机身轮廓内）
   ctx.save(); ctx.clip();
   ctx.fillStyle = L.belly; ctx.fillRect(-70, 4.4, 142, 10);
@@ -2829,13 +2918,58 @@ function planeDraw(cx, cy, dir, liveryIdx, S, t) {
   ctx.fillStyle = L.dark;
   for (let wx = -25; wx <= 40; wx += 7.2) { roundRectPath(wx, -5.7, 4.2, 3.3, 1.2); ctx.fill(); }
   ctx.beginPath(); ctx.moveTo(49.6, -6.9); ctx.lineTo(57.6, -6.3); ctx.quadraticCurveTo(62, -5.2, 64.4, -2.2); ctx.lineTo(53.6, -2.7); ctx.closePath(); ctx.fill();
+  if (lamp > 0.01) {
+    // 客舱灯亮起：暖黄色窗光逐扇点亮（不受机身压暗影响，暗天里透出机舱灯光）
+    ctx.save(); ctx.globalAlpha = 1;
+    for (let i = 0; i < PLANE_WIN_LIT.length; i++) {
+      const wx = -25 + i * 7.2, k = PLANE_WIN_LIT[i], a = clamp(lamp * (0.62 + 0.38 * k), 0, 1);
+      roundRectPath(wx, -5.7, 4.2, 3.3, 1.2);
+      ctx.fillStyle = `rgba(255,${Math.round(210 + 22 * k)},${Math.round(120 + 40 * k)},${a.toFixed(3)})`;
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,250,228,${(a * 0.55).toFixed(3)})`;
+      roundRectPath(wx + 0.7, -5.1, 2.8, 1.5, 0.6); ctx.fill();
+    }
+    // 驾驶舱风挡：淡青白仪表灯
+    ctx.beginPath(); ctx.moveTo(49.6, -6.9); ctx.lineTo(57.6, -6.3); ctx.quadraticCurveTo(62, -5.2, 64.4, -2.2); ctx.lineTo(53.6, -2.7); ctx.closePath();
+    ctx.fillStyle = `rgba(212,238,255,${(lamp * 0.66).toFixed(3)})`; ctx.fill();
+    ctx.restore();
+  }
   ctx.restore();
-  // 机背防撞灯（红色，缓缓闪烁）
-  const bp = 0.22 + 0.78 * Math.max(0, Math.sin(t * 3.2 + plane.phase * 3));
-  ctx.fillStyle = `rgba(255,170,150,${(bp * 0.35).toFixed(3)})`;
-  ctx.beginPath(); ctx.arc(12, -10.8, 3.6, 0, TAU); ctx.fill();
-  ctx.fillStyle = `rgba(255,86,72,${bp.toFixed(3)})`;
-  ctx.beginPath(); ctx.arc(12, -10.8, 1.4, 0, TAU); ctx.fill();
+  // 暗天窗光外溢：沿客舱窗排晕开一圈暖光，机身周围也能看到机舱里的灯
+  if (lamp > 0.01) {
+    ctx.save(); ctx.globalAlpha = 1;
+    ctx.translate(8, -4.4); ctx.scale(3.5, 1.05);
+    const wg = ctx.createRadialGradient(0, 0, 1, 0, 0, 17);
+    wg.addColorStop(0, `rgba(255,206,116,${(0.32 * lamp).toFixed(3)})`);
+    wg.addColorStop(0.55, `rgba(255,188,94,${(0.14 * lamp).toFixed(3)})`);
+    wg.addColorStop(1, 'rgba(255,180,80,0)');
+    ctx.fillStyle = wg; ctx.beginPath(); ctx.arc(0, 0, 17, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  // 红色防撞灯组（机背 + 机腹双闪）：只在暗天亮起并随暗度淡入，白天完全不闪
+  if (lamp > 0.01) {
+    const rl = clamp(lamp, 0, 1);                          // 红色灯光可见度：白天 0、越暗越亮
+    // 机背防撞灯（红色，缓缓闪烁；与机腹双闪灯同在机身后半段 x=-26 的站位上，只在暗天亮起）
+    const bp = 0.22 + 0.78 * Math.max(0, Math.sin(t * 3.2 + plane.phase * 3));
+    ctx.save(); ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgba(255,170,150,${(bp * (0.35 + 0.45 * rl) * rl).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(-26, -9.8, 3.6 + 1.6 * rl, 0, TAU); ctx.fill();
+    ctx.fillStyle = `rgba(255,86,72,${(bp * rl).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(-26, -9.8, 1.4, 0, TAU); ctx.fill();
+    // 机腹红色防撞灯：双闪频闪（闪两下、停一下），灯光在机身下方一跳一跳
+    const cyc = mod(t * 0.85 + plane.phase * 0.61, 1);
+    const pulse = (a, b) => (cyc > a && cyc < b) ? Math.sin((cyc - a) / (b - a) * Math.PI) : 0;
+    const bl = Math.max(pulse(0, 0.1), pulse(0.19, 0.29));
+    const boost = 0.6 + 0.4 * rl;                         // 暗天光晕更明显
+    const glow = (0.34 + 0.66 * bl) * boost;
+    ctx.fillStyle = `rgba(255,44,36,${(0.52 * glow * rl).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(-26, 11.2, 3.2 + 4.6 * glow, 0, TAU); ctx.fill();
+    ctx.fillStyle = `rgba(255,80,64,${((0.5 + 0.5 * bl) * rl).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(-26, 11.2, 2.3, 0, TAU); ctx.fill();
+    ctx.fillStyle = `rgba(255,${Math.round(158 + 78 * bl)},${Math.round(140 + 84 * bl)},${((0.55 + 0.45 * bl) * rl).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(-26, 11.2, 1.55, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
   ctx.restore();
 }
 function drawPlane() {
@@ -6485,7 +6619,7 @@ function normWeather(def) {
     cloud: def.cloud || '#ffffff', cloudA: def.cloudA == null ? 1 : def.cloudA,
     cloudSpeed: def.cloudSpeed || 1, cloudDrift: def.cloudDrift || 0, cloudScale: def.cloudScale || 1,
     stormCloud: def.stormCloud || null, stormAlpha: def.stormAlpha || 0,
-    dark: def.dark || null, fog: def.fog || 0,
+    dark: def.dark || null, fog: def.fog || 0, lamp: def.lamp || 0,
     rain: { n: r ? r.n : 0, speed: r ? r.speed : 900, len: r ? r.len : 16, alpha: r ? r.alpha : 0, wind: r ? r.wind : -0.2, width: r ? r.width : 1.4 },
     splash: def.splash || 0, lightning: def.lightning || 0,
     wet: def.wet || 0, drag: def.drag == null ? 1 : def.drag,
@@ -6517,7 +6651,7 @@ function blendWeather(a, b, t) {
     cloud: mixHex(a.cloud, b.cloud), cloudA: L(a.cloudA, b.cloudA),
     cloudSpeed: L(a.cloudSpeed, b.cloudSpeed), cloudDrift: L(a.cloudDrift, b.cloudDrift), cloudScale: L(a.cloudScale, b.cloudScale),
     stormCloud: col(a.stormCloud, b.stormCloud), stormAlpha: L(a.stormAlpha, b.stormAlpha),
-    dark: mixColor4(a.dark, b.dark, t), fog: L(a.fog, b.fog),
+    dark: mixColor4(a.dark, b.dark, t), fog: L(a.fog, b.fog), lamp: L(a.lamp, b.lamp),
     rain: { n: L(a.rain.n, b.rain.n), speed: L(a.rain.speed, b.rain.speed), len: L(a.rain.len, b.rain.len), alpha: L(a.rain.alpha, b.rain.alpha), wind: L(a.rain.wind, b.rain.wind), width: L(a.rain.width, b.rain.width) },
     splash: L(a.splash, b.splash), lightning: L(a.lightning, b.lightning),
     wet: L(a.wet, b.wet), drag: L(a.drag, b.drag),
@@ -6771,7 +6905,7 @@ window.__game = {
     return hsr.x;
   },
   debugHsrOff(t = 0) { hsr.on = false; hsr.t = Math.max(0, +t || 0); return hsr.t; },
-  get plane() { return { on: plane.on, dir: plane.dir, x: +plane.x.toFixed(1), y: +plane.y.toFixed(1), v: +plane.v.toFixed(1), t: +plane.t.toFixed(2), runs: plane.runs, livery: plane.livery, scale: PLANE_SCALE, back: PLANE_BACK, edge: PLANE_EDGE, first: PLANE_FIRST.slice(), gap: PLANE_GAP.slice(), speed: PLANE_SPEED.slice(), alt: PLANE_ALT.slice() }; },
+  get plane() { return { on: plane.on, dir: plane.dir, x: +plane.x.toFixed(1), y: +plane.y.toFixed(1), bob: +(Math.sin(time * 1.5 + plane.phase) * 1.7).toFixed(2), v: +plane.v.toFixed(1), t: +plane.t.toFixed(2), runs: plane.runs, livery: plane.livery, scale: PLANE_SCALE, back: PLANE_BACK, edge: PLANE_EDGE, first: PLANE_FIRST.slice(), gap: PLANE_GAP.slice(), speed: PLANE_SPEED.slice(), alt: PLANE_ALT.slice() }; },
   debugPlane(dir = -1, x = null, y = null, livery = null) {
     plane.dir = dir < 0 ? -1 : 1; plane.lastDir = plane.dir;
     plane.v = rand(PLANE_SPEED[0], PLANE_SPEED[1]);
@@ -6813,7 +6947,7 @@ window.__game = {
   get dragFactor() { return +dragNow().toFixed(4); },
   get weatherMix() { return +weatherMix.toFixed(3); },
   get weatherTransition() { return (weatherFrom && weatherTo) ? { from: weatherFrom.id, to: weatherTo.id, mix: +weatherMix.toFixed(3), dur: WEATHER_FADE } : null; },
-  get weatherFx() { const w = weather; return { id: w.id, mult: +(+w.mult).toFixed(4), drag: +(w.drag == null ? 1 : w.drag).toFixed(4), wet: +(w.wet || 0).toFixed(3), rainN: +(w.rain ? w.rain.n : 0).toFixed(1), rainAlpha: +(w.rain ? w.rain.alpha : 0).toFixed(3), fog: +(w.fog || 0).toFixed(3), wind: +(w.wind || 0).toFixed(3), lightning: +(w.lightning || 0).toFixed(3), debris: +(w.debris || 0).toFixed(3), stormAlpha: +(w.stormAlpha || 0).toFixed(3), skyMix: +(w.skyMix || 0).toFixed(3), cloudA: +(w.cloudA == null ? 1 : w.cloudA).toFixed(3), sun: +(w.sun || 0).toFixed(3) }; },
+  get weatherFx() { const w = weather; return { id: w.id, mult: +(+w.mult).toFixed(4), drag: +(w.drag == null ? 1 : w.drag).toFixed(4), wet: +(w.wet || 0).toFixed(3), rainN: +(w.rain ? w.rain.n : 0).toFixed(1), rainAlpha: +(w.rain ? w.rain.alpha : 0).toFixed(3), fog: +(w.fog || 0).toFixed(3), wind: +(w.wind || 0).toFixed(3), lightning: +(w.lightning || 0).toFixed(3), debris: +(w.debris || 0).toFixed(3), stormAlpha: +(w.stormAlpha || 0).toFixed(3), skyMix: +(w.skyMix || 0).toFixed(3), cloudA: +(w.cloudA == null ? 1 : w.cloudA).toFixed(3), sun: +(w.sun || 0).toFixed(3), lamp: +(w.lamp || 0).toFixed(3), lights: +lampAmt().toFixed(3) }; },
   get waterParticles() { return particles.filter(p => p.water).length; },
   get jumpBuffer() { return +jumpBuf.toFixed(3); },
   get userPaused() { return userPaused; },
