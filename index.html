@@ -658,6 +658,9 @@ let nextSpawnX = 610;
 let bird = { y: GROUND, vy: 0, jumps: 0, rot: 0, dead: false }; // 人物物理状态（沿用 bird 命名）
 let ride = 0, crashedRide = 0, maxRide = 0;
 let zoom = 1, zoomTarget = 1;
+/* 弹射背包镜头：角色升空时镜头随之上移（屏幕上世界整体下移 camLift），让角色落在 CAM_FOCUS_Y 附近 */
+const CAM_FOCUS_Y = 420, CAM_FOLLOW_EASE = 4.6;
+let camLift = 0;
 let runTime = 0, diffStage = 0;              // 本局用时与难度阶段
 let hitInv = 0, wrecks = [], bails = 0, lastBail = 0; // 撞掉座驾后的短暂无敌 / 被撞飞的座驾
 let nextVehicleX = 900, vPlan = [1, 2, 3];
@@ -1079,7 +1082,7 @@ function resetRun() {
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
   dropKind = 'magnet'; dropT = rand(DROP_FIRST[0], DROP_FIRST[1]); dropPending = false;
   runSpent = 0; reviveUsed = false; diedRide = 0;
-  ride = 0; crashedRide = 0; maxRide = 0; zoom = 1; zoomTarget = 1; runSpeed = TIERS[0].speed;
+  ride = 0; crashedRide = 0; maxRide = 0; zoom = 1; zoomTarget = 1; camLift = 0; runSpeed = TIERS[0].speed;
   runTime = 0; diffStage = 0; hitInv = 0; wrecks = []; bails = 0; lastBail = 0;
   combo = 0; comboBest = 0; comboShownMult = 1; nearMiss = 0; smashCount = 0; score = 0; smashSlow = 0; jumpBuf = 0;
   runGrade = 'C'; newBestScore = false; clearEvent();
@@ -1121,7 +1124,7 @@ function goMenu() {
   dropKind = 'magnet'; dropT = 0; dropPending = false;
   reviveUsed = false;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
-  ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; hitInv = 0; wrecks = [];
+  ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; camLift = 0; hitInv = 0; wrecks = [];
   eventId = ''; eventName = ''; userPaused = false; jumpBuf = 0; smashSlow = 0;
   applyWeather(WEATHER_MAP[store.weather] ? store.weather : 'sunny', true);
   weatherNotice = { text: '', t: 0 };
@@ -1272,6 +1275,13 @@ function update(dt) {
   if (zoom !== zoomTarget) {
     zoom += (zoomTarget - zoom) * Math.min(1, dt * 5.2);
     if (Math.abs(zoomTarget - zoom) < 0.0006) zoom = zoomTarget;
+  }
+  {
+    // 镜头焦点：弹射背包生效且角色升到焦平面以上时，镜头平滑上移跟随；背包结束 / 落地后回位
+    const ty0 = (GROUND - 240) * (1 - zoom);
+    const camTarget = (state === 'playing' && jetT > 0) ? Math.max(0, CAM_FOCUS_Y - (ty0 + zoom * bird.y)) : 0;
+    camLift += (camTarget - camLift) * Math.min(1, dt * CAM_FOLLOW_EASE);
+    if (Math.abs(camLift) < 0.05) camLift = 0;
   }
   if (shake > 0) shake = Math.max(0, shake - 62 * dt);
   if (jumpFlash > 0) jumpFlash -= dt;
@@ -2078,7 +2088,7 @@ function drawSky() {
     }
     sky.addColorStop(i / (n - 1), col);
   }
-  ctx.fillStyle = sky; ctx.fillRect(-4, -4, W + 8, GROUND + 8);
+  ctx.fillStyle = sky; ctx.fillRect(-4, -4, W + 8, H + 8);
   if (weather.sun > 0) drawSun(city, weather.sun, weather.sunTint || null);
   const cloudCol = weather.cloud || '#ffffff';
   const ca = weather.cloudA === undefined ? 1 : weather.cloudA;
@@ -2087,7 +2097,7 @@ function drawSky() {
   for (const c of cloudSeeds) drawCloud(mod(c.x - cshift, 760) - 160, c.y, c.s * cscale, c.a * ca, cloudCol);
   if (weather.stormCloud) drawStormClouds(cshift);
 }
-function weatherGroundY() { return state === 'menu' ? GROUND : GROUND - 240 * (1 - zoom); }
+function weatherGroundY() { return state === 'menu' ? GROUND : GROUND - 240 * (1 - zoom) + camLift; }
 function updateWeatherFx(dt) {
   if (stormFx.flash > 0) stormFx.flash = Math.max(0, stormFx.flash - dt * 3.4);
   if (stormFx.bolt > 0) stormFx.bolt = Math.max(0, stormFx.bolt - dt);
@@ -5567,7 +5577,7 @@ function render() {
     ctx.save();
     const k = zoom;
     // 以角色与地面为锚点缩放；同时把地平线略微上移（240 为抬升系数），让拉远后的画面重心不塌在底部
-    ctx.translate(PX * (1 - k), (GROUND - 240) * (1 - k));
+    ctx.translate(PX * (1 - k), (GROUND - 240) * (1 - k) + camLift);
     ctx.scale(k, k);
     drawBackdrop();
     drawStreet();
@@ -5953,6 +5963,7 @@ window.__game = {
   get crashedRide() { return crashedRide; },
   get zoom() { return zoom; },
   get zoomTarget() { return zoomTarget; },
+  get camLift() { return +camLift.toFixed(2); },
   get charId() { return store.char; },
   get skin() { return store.skin; },
   get vehicles() { return vehicles.map(v => ({ x: v.x, y: v.y, tier: v.tier, got: v.got })); },
