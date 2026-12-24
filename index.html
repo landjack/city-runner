@@ -692,6 +692,18 @@ const scroll = { cloud: 0, far: 0, lm: 0, near: 0, road: 0 };
 /* 广州地标：静止在远景不随地面滚动，每跑 GZ_LM_EVERY 米交叉淡入淡出换下一个 */
 const GZ_LM_X = 250, GZ_LM_EVERY = 200, GZ_LM_FADE = 1.0;
 let gzLmIdx = 0, gzLmPrev = -1, gzLmFadeT = 1;
+/* 背景高铁：8 节白色编组（造型 B）在远景高架桥上随机往返（方向交替、间隔随机），桥墩藏进楼群，列车从楼顶上方驶过 */
+const HSR_W = 1076, HSR_BOT = 62.2, HSR_SCALE = 0.40;
+const HSR_HEAD_W = 120, HSR_CAR_W = 130, HSR_MID_GAP = 8;
+const HSR_BRIDGE_Y = 450, HSR_PIER_STEP = 96;
+const HSR_PAL = { body: '#f4f9f9', low: '#c9dfe4', win: '#2b5668', glass: '#1d3f4f', wheel: '#33505c', line: 'rgba(255,255,255,.55)', accent: '#f2b83c' };
+const HSR_FIRST = [3, 6], HSR_GAP = [8, 20], HSR_SPEED = [150, 210];
+let hsr = { on: false, dir: -1, x: 0, v: 0, t: 5, lastDir: 1, runs: 0 };
+function hsrReset() {
+  hsr.on = false; hsr.dir = -1; hsr.x = 0; hsr.v = 0;
+  hsr.t = rand(HSR_FIRST[0], HSR_FIRST[1]);
+  hsr.lastDir = Math.random() < 0.5 ? -1 : 1;
+}
 if (!WEATHER_MAP[store.weather]) store.weather = 'sunny';
 let weatherId = store.weather;
 let weather = WEATHER_MAP[weatherId];
@@ -1077,6 +1089,7 @@ function fillWorld() {
 function resetRun() {
   scrollX = 0; meters = 0; lastMilestone = 0;
   gzLmIdx = 0; gzLmPrev = -1; gzLmFadeT = 1;
+  hsrReset();
   obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
   nextSpawnX = 610; nextVehicleX = 900; vPlan = [1, 2, 3];
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
@@ -1126,6 +1139,7 @@ function goMenu() {
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; camLift = 0; hitInv = 0; wrecks = [];
   eventId = ''; eventName = ''; userPaused = false; jumpBuf = 0; smashSlow = 0;
+  hsrReset();
   applyWeather(WEATHER_MAP[store.weather] ? store.weather : 'sunny', true);
   weatherNotice = { text: '', t: 0 };
   hideToast();
@@ -1271,6 +1285,7 @@ function smashCone(ob) {
 function update(dt) {
   time += dt;
   updateWeatherFx(dt);
+  updateHsr(dt);
   if (hitInv > 0) hitInv = Math.max(0, hitInv - dt);
   if (zoom !== zoomTarget) {
     zoom += (zoomTarget - zoom) * Math.min(1, dt * 5.2);
@@ -2316,8 +2331,164 @@ function drawWeatherIcon(id, x, y, s, col, boltCol) {
   ctx.restore();
 }
 
+/* ---------- 背景高铁：随机往返（远景高架桥 + 8 节白色编组） ---------- */
+function updateHsr(dt) {
+  const len = HSR_W * HSR_SCALE;
+  const l = viewWorldLeft(), r = viewWorldRight();
+  if (hsr.on) {
+    hsr.x += hsr.dir * hsr.v * dt;
+    if ((hsr.dir < 0 && hsr.x + len < l - 30) || (hsr.dir > 0 && hsr.x > r + 30)) {
+      hsr.on = false;
+      hsr.t = rand(HSR_GAP[0], HSR_GAP[1]);
+    }
+  } else if (state === 'playing') {
+    hsr.t -= dt;
+    if (hsr.t <= 0) {
+      hsr.dir = -hsr.lastDir; hsr.lastDir = hsr.dir;
+      hsr.v = rand(HSR_SPEED[0], HSR_SPEED[1]);
+      hsr.x = hsr.dir < 0 ? r + 12 : l - len - 12;
+      hsr.on = true;
+      hsr.runs++;
+    }
+  }
+}
+/* 造型 B（白车身 + 深色窗带 + 金腰线）：两端流线车头 + 6 节中间车厢；局部坐标宽 HSR_W、轮底 y=HSR_BOT */
+function hsrDraw(x, y, S) {
+  const C = HSR_PAL;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(S, S);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const rr = (rx, ry, rw, rh, r) => {
+    ctx.moveTo(rx + r, ry);
+    ctx.lineTo(rx + rw - r, ry); ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
+    ctx.lineTo(rx + rw, ry + rh - r); ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
+    ctx.lineTo(rx + r, ry + rh); ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
+    ctx.lineTo(rx, ry + r); ctx.quadraticCurveTo(rx, ry, rx + r, ry);
+    ctx.closePath();
+  };
+  const shape = (fn, fill) => { ctx.beginPath(); fn(); ctx.fillStyle = fill; ctx.fill(); };
+  const line = (pts, color, lw) => {
+    ctx.strokeStyle = color; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+  };
+  // 编组布局：0..120 尾车 | 6×130 中间车厢 | 120 头车，缝宽 8
+  const cars = [];
+  let cx = HSR_HEAD_W + HSR_MID_GAP;
+  for (let i = 0; i < 6; i++) { cars.push(cx); cx += HSR_CAR_W + HSR_MID_GAP; }
+  const headX = cx;
+  const gaps = [HSR_HEAD_W];
+  for (const c of cars) gaps.push(c + HSR_CAR_W);
+  // 车轮（先画，车体盖住上半；每节 2 组转向架各 2 轮）
+  const wheelAt = (wx) => {
+    shape(() => { ctx.arc(wx, 57.3, 4.9, 0, TAU); }, C.wheel);
+    shape(() => { ctx.arc(wx, 57.3, 1.6, 0, TAU); }, C.low);
+  };
+  for (const c of cars) for (const wx of [14, 26, 104, 116]) wheelAt(c + wx);
+  for (const wx of [84, 100]) wheelAt(wx);            // 尾车（镜像：20→100、36→84）
+  for (const wx of [20, 36]) wheelAt(headX + wx);     // 头车
+  // 中间车厢
+  const roofLine = (x0, x1) => {
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1.0; ctx.globalAlpha = 0.8;
+    ctx.beginPath(); ctx.moveTo(x0, 27.5); ctx.lineTo(x1, 27.5); ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+  for (const c of cars) {
+    shape(() => { rr(c, 24, HSR_CAR_W, 32, 5); }, C.body);
+    shape(() => { ctx.rect(c, 51.5, HSR_CAR_W, 3.6); }, C.low);
+    line([[c + 2, 45], [c + HSR_CAR_W - 2, 45]], C.accent, 2.3);
+    for (const wx of [10, 24, 38, 79, 93, 107]) shape(() => { rr(c + wx, 30, 11, 8, 2.6); }, C.win);
+    shape(() => { rr(c + 60, 30.5, 10, 7, 2.2); }, C.win);
+    line([[c + 56, 27], [c + 56, 52.5]], C.line, 1.1);
+    line([[c + 72, 27], [c + 72, 52.5]], C.line, 1.1);
+    roofLine(c + 4, c + HSR_CAR_W - 4);
+  }
+  // 流线车头 / 车尾（同款，尾车水平镜像）
+  const drawHead = (ox, flip) => {
+    ctx.save();
+    ctx.translate(ox + (flip ? HSR_HEAD_W : 0), 0);
+    ctx.scale(flip ? -1 : 1, 1);
+    shape(() => {
+      ctx.moveTo(0, 56); ctx.lineTo(0, 24); ctx.lineTo(54, 24);
+      ctx.bezierCurveTo(88, 24, 117, 31, 120, 48);
+      ctx.quadraticCurveTo(120, 54, 102, 56);
+      ctx.closePath();
+    }, C.body);
+    shape(() => { ctx.rect(0, 51.5, 94, 3.6); }, C.low);
+    for (const wx of [10, 24, 38]) shape(() => { rr(wx, 30, 11, 8, 2.6); }, C.win);
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.moveTo(2, 45); ctx.lineTo(76, 45);
+    ctx.quadraticCurveTo(111, 45.5, 119.2, 49.4);
+    ctx.stroke();
+    shape(() => {
+      ctx.moveTo(65, 27.4);
+      ctx.bezierCurveTo(85, 27.2, 104, 31.6, 111.2, 42.2);
+      ctx.quadraticCurveTo(113.2, 45.2, 108.2, 47.6);
+      ctx.bezierCurveTo(98, 38.2, 82, 34.6, 64, 34);
+      ctx.closePath();
+    }, C.glass);
+    shape(() => { ctx.arc(112.8, 50.6, 1.7, 0, TAU); }, C.accent);
+    roofLine(4, 52);
+    ctx.restore();
+  };
+  drawHead(0, true);
+  drawHead(headX, false);
+  // 连接风挡（跨缝）
+  for (const gx of gaps) shape(() => { rr(gx - 3, 27.5, 14, 25, 4); }, C.glass);
+  // 受电弓（第 2、5 节中间车厢顶部）
+  const panto = (bx) => {
+    shape(() => { rr(bx, 20, 16, 4, 1.4); }, C.low);
+    shape(() => { ctx.rect(bx + 3, 17.4, 3, 3); }, C.low);
+    shape(() => { ctx.rect(bx + 10.5, 17.4, 3, 3); }, C.low);
+    line([[bx + 4.6, 17.6], [bx + 26, 9.2], [bx + 42, 10.6]], C.accent, 1.8);
+    line([[bx + 32, 10.6], [bx + 53, 10.6]], C.accent, 2.1);
+    shape(() => { ctx.arc(bx + 32, 10.6, 1.2, 0, TAU); }, C.accent);
+    shape(() => { ctx.arc(bx + 53, 10.6, 1.2, 0, TAU); }, C.accent);
+  };
+  panto(cars[1] + 80);
+  panto(cars[4] + 80);
+  ctx.restore();
+}
+/* 远景高架桥 + 列车：画在远天际线之前（桥墩被楼群遮住，桥面与列车从楼顶上方驶过） */
+function drawHsrScene() {
+  const l = viewWorldLeft() - 40, r = viewWorldRight() + 40;
+  const y = HSR_BRIDGE_Y;
+  const pierCol = mixHex(city.far, city.near, 0.22);
+  const beamCol = mixHex(city.far, city.near, 0.5);
+  // 桥墩（随远景视差滚动）
+  const off = mod(scroll.far, HSR_PIER_STEP);
+  const k0 = Math.floor((l + off) / HSR_PIER_STEP), k1 = Math.ceil((r + off) / HSR_PIER_STEP);
+  ctx.fillStyle = pierCol;
+  for (let k = k0; k <= k1; k++) ctx.fillRect(k * HSR_PIER_STEP - off, y + 4, 7, GROUND + 4 - y);
+  ctx.fillStyle = beamCol;
+  for (let k = k0; k <= k1; k++) ctx.fillRect(k * HSR_PIER_STEP - off - 3, y + 5.6, 13, 2.6);
+  // 梁体
+  ctx.fillRect(l, y, r - l, 6.5);
+  ctx.fillStyle = 'rgba(255,255,255,.5)';
+  ctx.fillRect(l, y, r - l, 1.5);
+  ctx.fillStyle = 'rgba(16,58,70,.18)';
+  ctx.fillRect(l, y + 6.5, r - l, 1.5);
+  // 列车（向右直接画；向左整体水平翻转）
+  if (hsr.on) {
+    const w = HSR_W * HSR_SCALE, yTop = y - HSR_BOT * HSR_SCALE;
+    if (hsr.dir > 0) {
+      hsrDraw(hsr.x, yTop, HSR_SCALE);
+    } else {
+      ctx.save();
+      ctx.translate(hsr.x + w, yTop);
+      ctx.scale(-1, 1);
+      hsrDraw(0, 0, HSR_SCALE);
+      ctx.restore();
+    }
+  }
+}
 function drawBackdrop() {
   const sk = skylines[cityId];
+  drawHsrScene();
   drawSkylineRow(sk.far, scroll.far, GROUND + 2, { main: city.far, alt: city.far }, 'rgba(255,255,255,.32)', 'rgba(255,246,214,.55)');
   const lmFront = cityId === 'guangzhou';
   if (!lmFront) drawLandmarks(scroll.lm, GROUND + 2);
@@ -5964,6 +6135,16 @@ window.__game = {
   get zoom() { return zoom; },
   get zoomTarget() { return zoomTarget; },
   get camLift() { return +camLift.toFixed(2); },
+  get hsr() { return { on: hsr.on, dir: hsr.dir, x: +hsr.x.toFixed(1), v: +hsr.v.toFixed(1), t: +hsr.t.toFixed(2), runs: hsr.runs, bridgeY: HSR_BRIDGE_Y, scale: HSR_SCALE, len: +(HSR_W * HSR_SCALE).toFixed(1) }; },
+  debugHsr(dir = -1, x = null) {
+    const len = HSR_W * HSR_SCALE;
+    hsr.dir = dir < 0 ? -1 : 1; hsr.lastDir = hsr.dir;
+    hsr.v = rand(HSR_SPEED[0], HSR_SPEED[1]);
+    hsr.x = x == null ? (hsr.dir < 0 ? viewWorldRight() + 12 : viewWorldLeft() - len - 12) : +x;
+    hsr.on = true; hsr.t = 0;
+    return hsr.x;
+  },
+  debugHsrOff(t = 0) { hsr.on = false; hsr.t = Math.max(0, +t || 0); return hsr.t; },
   get charId() { return store.char; },
   get skin() { return store.skin; },
   get vehicles() { return vehicles.map(v => ({ x: v.x, y: v.y, tier: v.tier, got: v.got })); },

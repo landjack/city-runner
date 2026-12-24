@@ -1,6 +1,6 @@
 # 上班快跑 · 城市通勤跑酷（City Runner）
 
-男孩或女孩踩着滑板出门，点按跳跃、二段跳，按住「滑」压低身子钻过招牌，在四座城市的街道上赶去上班。路上吃到**自行车、摩托车、汽车**就能坐上去，速度一档比一档快、镜头也随之一档一档拉远；骑车上路撞到障碍只会被撞掉座驾，人落回滑板继续滑。游戏还带**里程 + 用时双门槛的五档难度**、**后段「通勤高峰」事件循环**、**连击 / 擦身而过 / 结算评级**、**带风险倍率的五种天气**（局内天气会随机变化，每种新天气至少保持 20 秒；暴雨天整条街都是积水、前进有阻力；台风天还会迎面吹来纸箱、垃圾桶、雨伞、塑料袋等杂物障碍）、**所有地图与天气通用的移动路障**（同行或逆行的行人、骑电动车的外卖小哥、汽车）、**高空补给空投**（吸铁石 ↔ 弹射背包**交替投放**、同一时刻只投一件、道具正下方带**路面落点预告圈**；都要二段跳才够得着，吃到后生效 10 秒、到期冷却 8–12 秒才投下一件：吸铁石自动吸附附近金币，背包飞到空中「第二层」10 秒、上下两排随机金币用「跳 / 滑」切层狂吃）、**金币经济**（金币是跨局钱包余额：结算花 100 金币**原地复活**每局只限一次）、**每天气最佳**、**暂停系统**，以及一段 **WebAudio 实时合成的原创背景轻音乐**。单个 `index.html`，内联 CSS 与 JavaScript，无外部库、字体、图片或音频文件，手机和电脑浏览器直接打开即玩。
+男孩或女孩踩着滑板出门，点按跳跃、二段跳，按住「滑」压低身子钻过招牌，在四座城市的街道上赶去上班。路上吃到**自行车、摩托车、汽车**就能坐上去，速度一档比一档快、镜头也随之一档一档拉远；骑车上路撞到障碍只会被撞掉座驾，人落回滑板继续滑。游戏还带**里程 + 用时双门槛的五档难度**、**后段「通勤高峰」事件循环**、**连击 / 擦身而过 / 结算评级**、**带风险倍率的五种天气**（局内天气会随机变化，每种新天气至少保持 20 秒；暴雨天整条街都是积水、前进有阻力；台风天还会迎面吹来纸箱、垃圾桶、雨伞、塑料袋等杂物障碍）、**所有地图与天气通用的移动路障**（同行或逆行的行人、骑电动车的外卖小哥、汽车）、**高空补给空投**（吸铁石 ↔ 弹射背包**交替投放**、同一时刻只投一件、道具正下方带**路面落点预告圈**；都要二段跳才够得着，吃到后生效 10 秒、到期冷却 8–12 秒才投下一件：吸铁石自动吸附附近金币，背包飞到空中「第二层」10 秒、上下两排随机金币用「跳 / 滑」切层狂吃）、**金币经济**（金币是跨局钱包余额：结算花 100 金币**原地复活**每局只限一次）、**每天气最佳**、**暂停系统**，以及一段 **WebAudio 实时合成的原创背景轻音乐**；四座城市的远景高架桥上还有 **8 节白色编组高铁随机往返**（方向交替、间隔随机，仅作背景）。单个 `index.html`，内联 CSS 与 JavaScript，无外部库、字体、图片或音频文件，手机和电脑浏览器直接打开即玩。
 
 > 货币统一为**金币**：所有地图的「城市特产」都已改为金币，旧存档里的「特产」任务文案会自动迁移为「金币」。金币是**跨局钱包余额**（HUD 金币条右侧显示「钱包 XX」，局内吃到的金币实时计入），唯一出口是在结算页花 100 金币**原地复活**（每局 1 次）；原「通勤商店」永久升级已整体删除，旧存档里的 `upgrades` 字段会被忽略并在下次保存时丢弃。
 
@@ -185,6 +185,14 @@
 - **汕头**：小公园中山纪念亭、海湾大桥、潮博中心、特区雕塑、南澳大桥、北回归线标志塔
 - **饶平**：石壁山粤东一壁、饶平电视塔、道韵楼、黄冈丁未革命塑像、唐商广场
 
+## 背景：远景高铁
+
+四座城市的背景里都有一条远景高架桥和一列 **8 节白色编组高铁**（白车身 + 深色窗带 + 金腰线；两端流线车头 + 6 节中间车厢，车顶 2 架单臂受电弓）：
+
+- **随机往返**：开局 3–6 秒驶入第一列；之后每列驶出屏幕后冷却 8–20 秒随机再发一班；方向**上下行交替**（左→右 / 右→左），速度 150–210 px/s 随机
+- **远景层**：高架桥与列车画在远天际线之前（`drawHsrScene()` 列于 `drawBackdrop()` 最前），桥墩随远景视差滚动并被楼群遮住，桥面（世界 y=450）与列车从楼顶上方驶过；向右直接绘制，向左整体水平翻转
+- **比例**：`HSR_SCALE = 0.40`，全长约 430 px（约一屏宽）、车体净高约 12.8 px，只做背景陪衬，不抢角色与金币
+
 ## 技术说明
 
 - 单个 HTML 文件：Canvas 2D 绘制 + WebAudio 合成音效与原创背景乐 + `localStorage` 存档（键名 `cityrunner.v1`）
@@ -193,6 +201,7 @@
 - 存档字段：`best`（每城最佳米数）、`bestAll`（全城最佳）、`bestScore`（每城最高分）、`bestWeather`（每天气最佳）、`tokens`（金币钱包余额）、`weather`（主菜单选定的起始天气）、`missions`（今日任务）等；旧存档缺失字段自动补默认值；旧版「通勤商店」的 `upgrades` 字段在读取时丢弃（不参与任何计算），下次保存后不再写出
 - 背景乐调度器使用 `setInterval` 提前 0.28 秒排程八分音符步进，静音时总线增益平滑归零；切到后台再回来会自动重新对齐节拍
 - 广州矢量地标：`drawGzStep / drawGzTwin / drawGzRoofHall / drawGzComplex / drawGzCanton / drawGzDiagrid / drawGzBridge` 七个函数内联在 `drawLandmarks` 之前，统一经 `gzFrame()` 在草图坐标系里拼装，沿用 `L.body / L.low / L.line / L.accent` 调色板（无位图、无外部资源）；广州 `landmarks` 每项 `{ x, draw }`（`x` 仅保留作标志，静止层不再按 `x`/`lmSpan` 排布），状态 `gzLmIdx / gzLmPrev / gzLmFadeT` 在 `resetRun()` 重置，切换与淡入在 `update()` 内推进，`drawBackdrop()` 里广州改调 `drawGzStaticLandmark()`，其他城市仍走 `drawLandmarks(scroll.lm)` 循环滚动
+- 背景高铁：`hsrDraw(x, y, S)` 在局部坐标系（宽 `HSR_W = 1076`、车体顶 24、轮底 `HSR_BOT = 62.2`）里画 8 节编组——尾车 `drawHead(0, true)` 水平镜像 + 6 节 `HSR_CAR_W = 130` 中间车厢（各 6 窗 + 中部车门窄窗 + 金腰线 + 裙边 + 2 组转向架 4 轮）+ 头车 `drawHead(headX)`，7 处连接风挡跨缝、第 2 与第 5 节车顶各 1 架单臂受电弓，调色板 `HSR_PAL`；`drawHsrScene()` 先画高架桥（桥墩 `HSR_PIER_STEP = 96` 随 `scroll.far` 视差滚动、梁体取 `mixHex(city.far, city.near, 0.5)` 随城市配色变化）再画列车（左行时 `translate(x+w) + scale(-1,1)` 翻转）；状态 `hsr = { on, dir, x, v, t, lastDir, runs }`，`HSR_FIRST = [3, 6]`、`HSR_GAP = [8, 20]`、`HSR_SPEED = [150, 210]`、`HSR_SCALE = 0.40`、`HSR_BRIDGE_Y = 450`；`updateHsr(dt)` 在 `update()` 开头每帧调用（仅 `playing` 时倒计时发车，`menu` 不发车也不走冷却；方向与上一列相反、交替往返），`hsrReset()` 在 `resetRun()` / `goMenu()` 重置；`__game.hsr` / `debugHsr(dir, x)` / `debugHsrOff(t)` 供测试
 - 天气层在场景之后、HUD 之前以屏幕空间绘制：天空混色、乌云、雾团、斜雨、地面水花、风线落叶、闪电与全屏闪光；事件「突降暴雨」复用同一套雨景与闪电，但可在任意天气触发
 - 暴雨积水（`floodedNow()`：暴雨天气，或事件「突降暴雨」播放中）分两层绘制：**世界层** `drawFloodStreet()` 在 `drawStreet()` 末尾覆盖整条路面——深青蓝水层渐变、路沿亮水线、流动的横向波光、随水波轻晃的楼影 / 霓虹倒影、循环滚动的 24 个水洼 `drawPuddle()`（水面高光、灯影竖条、雨点涟漪）；**屏幕层** `drawFloodRipples()` 在雨丝之后叠加 26 组扩散涟漪与溅起的小水柱。角色 / 车轮脚下另有随 `time` 扩散的椭圆涟漪，滑板与各档座驾持续溅起 `water: true` 的水滴粒子（沿速度方向拉长绘制）
 - 积水阻力由 `STORM_DRAG = 0.88` 统一控制：`curSpeed()` 在冲刺加成之后、雪糕筒减速之前乘入；起跳、滑行、落地与 `startRun()` 都会按 `floodedNow()` 改用 `splashBurst()` 水花；落地在贴地吸附帧（`y ∈ [GROUND-0.5, GROUND)`）也会补触发落地水花与落地音效
@@ -206,7 +215,7 @@
 - 事件横条与新手提示互不重叠；暂停面板、结算卡片均为屏幕空间绘制，按钮点击区域与绘制区域同源
 - 天气随机变化：`WEATHER_HOLD_MIN = 20`、`WEATHER_HOLD_MAX = 38`，`weatherHold` 在 `update()` 的 `playing` 分支按 `dt` 递减（暂停 / 结算 / 菜单不计时）；归零时 `switchWeatherRandom()` 从除当前天气外的 4 种里等概率抽取（不连续重复），`applyWeather()` 统一重置 `weatherId/weather`、闪电计时，并把 `weatherHold` 重新设为 `rand(20, 38)`；`weatherNotice` 记录切换提示条（2.6 秒淡出，HUD 顶部绘制），`store.weather` 始终保持主菜单选定的起始天气，`goMenu()` 与 `resetRun()` 都调用 `applyWeather(store.weather)` 恢复起始天气
 - `tryRevive()` 实现结算复活（`REVIVE_COST = 100`、`REVIVE_INV = 2.5`、每局 `reviveUsed` 限一次；`die()` 记录 `diedRide` 并在结算时保留 `crashedRide`）；`sfx('revive')` 为对应音效。原「通勤商店」相关代码已整体移除：`UPGRADES / UP_MAX / upgradeLevel / upgradeVal / shopLayout / drawShop / openShop / closeShop / tryBuyUpgrade`、护盾 `absorbHit()`、开局磁力 / 金币磁吸 / 座驾快线 / 弹射背包与吸铁石时长升级等全部不再存在，吸铁石与弹射背包固定 10 秒、座驾间隔恢复基线 1700 / 760
-- `window.__game` 暴露状态与操作接口（`tier`、`maxRide`、`zoom`、`difficulty`、`combo`、`comboBest`、`comboMult`、`nearMiss`、`smashCount`、`score`、`grade`、`runGrade`、`weatherId`、`weathers`、`weatherMult`、`weatherHold`、`weatherHoldRange`、`weatherLocked`、`weatherChanges`、`weatherNotice`、`debugLockWeather()`、`debugSetWeatherHold()`、`event`、`gust`、`jumpBuffer`、`userPaused`、`hitInvValue`、`bestScore`、`bestWeather`、`bestAll`、`vehicleNext`、`debrisOn`、`debrisList`、`flooded`、`dragFactor`、`waterParticles`、`movers`、`moverChance`、`powerups`、`magnetTime`、`magnetActive`、`magnetSpec`、`jetTime`、`jetActive`、`jetLane`、`jetSpec`、`camLift`、`skyTokensPos`、`tokensPos`、`coins`、`runSpent`、`reviveUsed`、`reviveSpec`、`gradeFor()`、`forceEvent()`、`debugSpawn()`、`debugDebris()`、`debugMover()`、`debugMagnet()`、`debugSetMagnet()`、`debugJet()`、`debugSetJet()`、`debugSetJetLane()`、`debugSkyTok()`、`debugSkyAuto()`、`debugTok()`、`debugSetCoins()`、`tryRevive()`、`setBird()`、`step()`、`pressJump()`、`togglePause()` 等），以及 `obstacles` 列表（含 `id / type / air / dk / y / vx / mk / dir`），便于自动化测试
+- `window.__game` 暴露状态与操作接口（`tier`、`maxRide`、`zoom`、`difficulty`、`combo`、`comboBest`、`comboMult`、`nearMiss`、`smashCount`、`score`、`grade`、`runGrade`、`weatherId`、`weathers`、`weatherMult`、`weatherHold`、`weatherHoldRange`、`weatherLocked`、`weatherChanges`、`weatherNotice`、`debugLockWeather()`、`debugSetWeatherHold()`、`event`、`gust`、`jumpBuffer`、`userPaused`、`hitInvValue`、`bestScore`、`bestWeather`、`bestAll`、`vehicleNext`、`debrisOn`、`debrisList`、`flooded`、`dragFactor`、`waterParticles`、`movers`、`moverChance`、`powerups`、`magnetTime`、`magnetActive`、`magnetSpec`、`jetTime`、`jetActive`、`jetLane`、`jetSpec`、`camLift`、`hsr`、`debugHsr()`、`debugHsrOff()`、`skyTokensPos`、`tokensPos`、`coins`、`runSpent`、`reviveUsed`、`reviveSpec`、`gradeFor()`、`forceEvent()`、`debugSpawn()`、`debugDebris()`、`debugMover()`、`debugMagnet()`、`debugSetMagnet()`、`debugJet()`、`debugSetJet()`、`debugSetJetLane()`、`debugSkyTok()`、`debugSkyAuto()`、`debugTok()`、`debugSetCoins()`、`tryRevive()`、`setBird()`、`step()`、`pressJump()`、`togglePause()` 等），以及 `obstacles` 列表（含 `id / type / air / dk / y / vx / mk / dir`），便于自动化测试
 - 无任何外链请求，离线可玩
 
 ## License
