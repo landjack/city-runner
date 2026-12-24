@@ -543,13 +543,14 @@ function drawTangshang(cx, by, L) {
 
 const CITIES = {
   guangzhou: {
-    name: '广州', lmSpan: 2300,
+    name: '广州', lmSpan: 3290,
     sky: ['#2f8fd0', '#5fbde8', '#a5e0ef', '#f4efd3', '#ffe1a8'], sun: '#fff2ad', sunGlow: 'rgba(255,238,170,.72)',
     far: '#9ad7d4', mid: '#63b9af', near: '#46a398', bush: '#2f8a73',
     bldg: { top: '#3d8b99', low: '#5ba6ae', line: 'rgba(255,255,255,.22)', win: 'rgba(255,228,164,.85)', cap: '#ffd489', outline: 'rgba(16,58,70,.42)', side: 'rgba(255,255,255,.13)' },
     ground: ['#e2bd76', '#c99d58', '#a87f43'], accent: '#ffd23f',
     lm: { body: '#3c8a99', low: '#5ba6ae', line: 'rgba(255,255,255,.32)', accent: '#ffd489', outline: 'rgba(16,58,70,.3)' },
-    landmarks: [{ x: 165, draw: drawGzStep }, { x: 395, draw: drawGzTwin }, { x: 705, draw: drawGzRoofHall }, { x: 1092, draw: drawGzComplex }, { x: 1399, draw: drawGzCanton }, { x: 1638, draw: drawGzDiagrid }, { x: 1982, draw: drawGzBridge }]
+    // 7 个地标固定在地图坐标上（间距 470、一圈 3290；随地标层 0.22 视差滚动，约每 210 米经过一座）
+    landmarks: [{ x: 235, draw: drawGzStep }, { x: 705, draw: drawGzTwin }, { x: 1175, draw: drawGzRoofHall }, { x: 1645, draw: drawGzComplex }, { x: 2115, draw: drawGzCanton }, { x: 2585, draw: drawGzDiagrid }, { x: 3055, draw: drawGzBridge }]
   },
   shenzhen: {
     name: '深圳', lmSpan: 1300,
@@ -689,9 +690,6 @@ let jumpFlash = 0, landFlash = 0, hintTimer = 0, toast = { text: '', until: 0 };
 let best = 0;
 let overBtn = { again: null, city: null, revive: null };
 const scroll = { cloud: 0, far: 0, lm: 0, near: 0, road: 0 };
-/* 广州地标：静止在远景不随地面滚动，每跑 GZ_LM_EVERY 米交叉淡入淡出换下一个 */
-const GZ_LM_X = 250, GZ_LM_EVERY = 200, GZ_LM_FADE = 1.0;
-let gzLmIdx = 0, gzLmPrev = -1, gzLmFadeT = 1;
 /* 背景高铁：8 节白色编组（造型 B）在远景高架桥上随机往返（方向交替、间隔随机），桥墩藏进楼群，列车从楼顶上方驶过 */
 const HSR_W = 1076, HSR_BOT = 62.2, HSR_SCALE = 0.40;
 const HSR_HEAD_W = 120, HSR_CAR_W = 130, HSR_MID_GAP = 8;
@@ -1088,7 +1086,6 @@ function fillWorld() {
 /* ---------- 跑局流程 ---------- */
 function resetRun() {
   scrollX = 0; meters = 0; lastMilestone = 0;
-  gzLmIdx = 0; gzLmPrev = -1; gzLmFadeT = 1;
   hsrReset();
   obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
   nextSpawnX = 610; nextVehicleX = 900; vPlan = [1, 2, 3];
@@ -1333,11 +1330,6 @@ function update(dt) {
     const dx = runSpeed * dt;
     scrollX += dx;
     scroll.cloud += dx * 0.05; scroll.far += dx * 0.12; scroll.lm += dx * 0.22; scroll.near += dx * 0.36; scroll.road += dx;
-    if (cityId === 'guangzhou') {
-      const gzNext = Math.floor(scrollX / 10 / GZ_LM_EVERY) % city.landmarks.length;
-      if (gzNext !== gzLmIdx) { gzLmPrev = gzLmIdx; gzLmIdx = gzNext; gzLmFadeT = 0; }
-      if (gzLmFadeT < 1) gzLmFadeT = Math.min(1, gzLmFadeT + dt / GZ_LM_FADE);
-    }
     addMission('dist', dx / 10);
     // 通勤分 = 里程 × 连击倍率 × 天气倍率
     score += (dx / 10) * comboMult() * weatherMult();
@@ -2063,24 +2055,6 @@ function drawLandmarks(offset, baseY) {
     }
   }
 }
-/* 广州专用：单个地标固定在屏幕 (GZ_LM_X, GROUND+2) 处不随滚动移动；
-   世界层的 zoom 缩放由这里反算补偿，保证屏幕位置不动（尺寸随镜头拉远略缩） */
-function drawGzStaticLandmark() {
-  const n = city.landmarks.length;
-  const k = state === 'menu' ? 1 : zoom;
-  const wx = PX + (GZ_LM_X - PX) / k;
-  const wy = (GROUND + 2 - (GROUND - 240) * (1 - k)) / k;
-  const drawAt = (i, a) => {
-    ctx.save(); ctx.globalAlpha = a; city.landmarks[i % n].draw(wx, wy, city.lm); ctx.restore();
-  };
-  if (gzLmPrev >= 0 && gzLmFadeT < 1) {
-    const e = gzLmFadeT * gzLmFadeT * (3 - 2 * gzLmFadeT);
-    drawAt(gzLmPrev, 1 - e);
-    drawAt(gzLmIdx, e);
-  } else {
-    drawAt(gzLmIdx, 1);
-  }
-}
 function drawStormClouds(shift) {
   const col = weather.stormCloud || '#394757';
   for (let i = 0; i < 7; i++) {
@@ -2490,10 +2464,11 @@ function drawBackdrop() {
   const sk = skylines[cityId];
   drawHsrScene();
   drawSkylineRow(sk.far, scroll.far, GROUND + 2, { main: city.far, alt: city.far }, 'rgba(255,255,255,.32)', 'rgba(255,246,214,.55)');
+  // 广州地标固定在世界坐标上（与其他城市一样随地标层视差滚动），只把绘制顺序放到近景天际线之后，低矮地标不被楼群遮挡
   const lmFront = cityId === 'guangzhou';
   if (!lmFront) drawLandmarks(scroll.lm, GROUND + 2);
   drawSkylineRow(sk.near, scroll.near, GROUND + 2, { main: city.mid, alt: city.near }, city.bldg.line, 'rgba(255,240,190,.55)');
-  if (lmFront) drawGzStaticLandmark();
+  if (lmFront) drawLandmarks(scroll.lm, GROUND + 2);
 }
 function drawBackground() {
   drawSky();
