@@ -543,13 +543,13 @@ function drawTangshang(cx, by, L) {
 
 const CITIES = {
   guangzhou: {
-    name: '广州', lmSpan: 1260,
+    name: '广州', lmSpan: 2300,
     sky: ['#2f8fd0', '#5fbde8', '#a5e0ef', '#f4efd3', '#ffe1a8'], sun: '#fff2ad', sunGlow: 'rgba(255,238,170,.72)',
     far: '#9ad7d4', mid: '#63b9af', near: '#46a398', bush: '#2f8a73',
     bldg: { top: '#3d8b99', low: '#5ba6ae', line: 'rgba(255,255,255,.22)', win: 'rgba(255,228,164,.85)', cap: '#ffd489', outline: 'rgba(16,58,70,.42)', side: 'rgba(255,255,255,.13)' },
     ground: ['#e2bd76', '#c99d58', '#a87f43'], accent: '#ffd23f',
     lm: { body: '#3c8a99', low: '#5ba6ae', line: 'rgba(255,255,255,.32)', accent: '#ffd489', outline: 'rgba(16,58,70,.3)' },
-    landmarks: [{ x: 110, draw: drawCantonTower }, { x: 360, draw: drawCitic }, { x: 620, draw: drawZhujiangTwins }, { x: 880, draw: drawWuyangHall }, { x: 1110, draw: drawBaieTan }]
+    landmarks: [{ x: 165, draw: drawGzStep }, { x: 395, draw: drawGzTwin }, { x: 705, draw: drawGzRoofHall }, { x: 1092, draw: drawGzComplex }, { x: 1399, draw: drawGzCanton }, { x: 1638, draw: drawGzDiagrid }, { x: 1982, draw: drawGzBridge }]
   },
   shenzhen: {
     name: '深圳', lmSpan: 1300,
@@ -1623,6 +1623,398 @@ function drawSkylineRow(row, offset, baseY, body, winColor, litColor) {
     }
   }
 }
+/* ============================================================
+   广州 7 个矢量地标：沿用游戏原有剪影画风（L.body / L.low / L.line / L.accent），
+   造型参考附件 8 张手绘建筑草图；仅使用 ctx / TAU 与 L 调色板
+============================================================ */
+function gzFrame(cx, by, x0, w, h, s, fn) {
+  ctx.save();
+  ctx.translate(cx - (w * s) / 2 - x0 * s, by - h * s);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  fn(1.15 / s);
+  ctx.restore();
+}
+function gzPoly(pts, fill) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+}
+function gzRectSub(x, y, w, h) {
+  ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath();
+}
+
+/* 2) 阶梯顶高塔：高耸塔身 + 退台顶 + 竖向棱线 */
+function drawGzStep(cx, by, L) {
+  const s = 1.45, x0 = 12, w = 34, h = 136;
+  gzFrame(cx, by, x0, w, h, s, (lw) => {
+    const outline = [[16, 136], [16, 57], [14.6, 55], [14.6, 48], [16, 46], [16, 13], [35, 11], [38, 14], [38, 21], [43, 23], [43, 136]];
+    gzPoly(outline, L.body);
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(outline[0][0], outline[0][1]);
+    for (let i = 1; i < outline.length; i++) ctx.lineTo(outline[i][0], outline[i][1]);
+    ctx.closePath(); ctx.clip();
+    // 右侧受光窄面与竖向亮带
+    ctx.fillStyle = L.low;
+    ctx.fillRect(37.5, 10, 6, 127);
+    ctx.fillRect(21, 10, 5, 127);
+    // 竖向棱线
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (const x of [19, 26.5, 30, 33.5, 37]) { ctx.moveTo(x, 10); ctx.lineTo(x, 136); }
+    ctx.stroke();
+    // 淡淡的楼层横线
+    ctx.globalAlpha = 0.4; ctx.beginPath();
+    for (let y = 26; y < 136; y += 8) { ctx.moveTo(13, y); ctx.lineTo(44, y); }
+    ctx.stroke();
+    ctx.restore();
+    // 阶梯屋顶金边 + 顶部金珠
+    ctx.strokeStyle = L.accent; ctx.lineWidth = lw * 1.7; ctx.beginPath();
+    ctx.moveTo(16, 13); ctx.lineTo(35, 11); ctx.lineTo(38, 14); ctx.lineTo(38, 21); ctx.lineTo(43, 23);
+    ctx.stroke();
+    ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(35.5, 9.8, 1.9, 0, TAU); ctx.fill();
+  });
+}
+
+/* 3) 双天线塔楼：两侧立柱 + 中间梯格核心筒 + 两根带金顶天线 */
+function drawGzTwin(cx, by, L) {
+  const s = 2.0, x0 = 12, w = 21, h = 100;
+  gzFrame(cx, by, x0, w, h, s, (lw) => {
+    // 底座
+    ctx.fillStyle = L.low; ctx.fillRect(12, 97, 20.5, 3);
+    // 两侧立柱
+    ctx.fillStyle = L.low;
+    ctx.fillRect(13, 27, 7, 71);
+    ctx.fillRect(26, 26, 6, 72);
+    // 顶部小体块
+    ctx.fillStyle = L.body; ctx.fillRect(19.6, 24, 7.6, 9);
+    ctx.fillStyle = L.low; ctx.fillRect(27, 26, 2.2, 7);
+    // 中间核心筒
+    ctx.fillStyle = L.body; ctx.fillRect(20, 32, 6, 66);
+    // 核心筒楼层线
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw * 0.95; ctx.beginPath();
+    for (let y = 35.6; y < 96; y += 3.6) { ctx.moveTo(20.5, y); ctx.lineTo(25.5, y); }
+    ctx.stroke();
+    // 竖向接缝
+    ctx.lineWidth = lw; ctx.beginPath();
+    ctx.moveTo(20, 24); ctx.lineTo(20, 98); ctx.moveTo(26, 24); ctx.lineTo(26, 98); ctx.stroke();
+    // 两座天线
+    ctx.strokeStyle = L.body; ctx.lineWidth = lw * 2; ctx.beginPath();
+    ctx.moveTo(14.5, 27); ctx.lineTo(14.5, 9.5); ctx.moveTo(29, 26); ctx.lineTo(29, 9.5); ctx.stroke();
+    ctx.lineWidth = lw * 3.4; ctx.beginPath();
+    ctx.moveTo(14.5, 27); ctx.lineTo(14.5, 20); ctx.moveTo(29, 26); ctx.lineTo(29, 20); ctx.stroke();
+    // 天线金顶
+    ctx.fillStyle = L.accent; ctx.beginPath();
+    ctx.arc(14.5, 8.6, 1.7, 0, TAU); ctx.arc(29, 8.6, 1.7, 0, TAU); ctx.fill();
+  });
+}
+
+/* 4) 折面屋顶建筑：低矮长条、折纸般的斜切屋面与金脊 */
+function drawGzRoofHall(cx, by, L) {
+  const s = 1.55, x0 = 10, w = 134, h = 49;
+  gzFrame(cx, by, x0, w, h, s, (lw) => {
+    // 台基
+    ctx.fillStyle = L.low; ctx.fillRect(10, 46, 133, 3);
+    // 左翼（浅色）
+    gzPoly([[10, 29], [26.5, 27], [30, 46], [11.5, 46]], L.low);
+    // 左折面（浅色）
+    gzPoly([[26, 14.5], [54, 11.5], [33, 46], [28, 42]], L.low);
+    // 右侧三角折面（浅色）
+    gzPoly([[86, 46], [92, 17.5], [99, 46]], L.low);
+    // 右翼（浅色）
+    gzPoly([[111, 35], [139, 35], [143, 46], [111, 46]], L.low);
+    // 主斜面（深色）
+    const plane = [[54, 11.5], [84, 9.5], [86, 46], [33, 46]];
+    gzPoly(plane, L.body);
+    // 右坡面（深色）
+    gzPoly([[92, 17.5], [112, 33.5], [111, 46], [99, 46]], L.body);
+    // 主斜面竖梃
+    ctx.save(); ctx.beginPath(); ctx.moveTo(54, 11.5); ctx.lineTo(84, 9.5); ctx.lineTo(86, 46); ctx.lineTo(33, 46); ctx.closePath(); ctx.clip();
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw * 0.9; ctx.beginPath();
+    for (let x = 37; x < 86; x += 4.6) { ctx.moveTo(x, 8); ctx.lineTo(x, 48); }
+    ctx.moveTo(30, 27); ctx.lineTo(88, 26);
+    ctx.stroke(); ctx.restore();
+    // 左翼格栅纹
+    ctx.save(); ctx.beginPath(); ctx.moveTo(10, 29); ctx.lineTo(26.5, 27); ctx.lineTo(30, 46); ctx.lineTo(11.5, 46); ctx.closePath(); ctx.clip();
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw * 0.85; ctx.globalAlpha = 0.8; ctx.beginPath();
+    for (let x = 13; x < 30; x += 3.4) { ctx.moveTo(x, 26); ctx.lineTo(x, 48); }
+    ctx.moveTo(9, 38); ctx.lineTo(30, 36);
+    ctx.stroke(); ctx.restore();
+    // 右翼格栅纹
+    ctx.save(); ctx.beginPath(); ctx.moveTo(111, 35); ctx.lineTo(139, 35); ctx.lineTo(143, 46); ctx.lineTo(111, 46); ctx.closePath(); ctx.clip();
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw * 0.85; ctx.globalAlpha = 0.8; ctx.beginPath();
+    for (let x = 113; x < 143; x += 3.6) { ctx.moveTo(x, 34); ctx.lineTo(x, 48); }
+    ctx.stroke(); ctx.restore();
+    // 右坡面细线
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw * 0.85; ctx.beginPath();
+    ctx.moveTo(94, 21); ctx.lineTo(103, 46); ctx.moveTo(99, 27); ctx.lineTo(107.5, 46);
+    ctx.stroke();
+    // 三角折面中脊
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(92, 19); ctx.lineTo(89.5, 46); ctx.stroke();
+    // 金脊：屋脊折线 + 顶点金珠
+    ctx.strokeStyle = L.accent; ctx.lineWidth = lw * 1.7; ctx.beginPath();
+    ctx.moveTo(28, 14.2); ctx.lineTo(54, 11.3); ctx.lineTo(84, 9.2); ctx.lineTo(92, 17.5);
+    ctx.stroke();
+    ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(92, 17.2, 2.1, 0, TAU); ctx.fill();
+    // 折面棱线
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw * 1.2; ctx.beginPath();
+    ctx.moveTo(54, 11.5); ctx.lineTo(33, 46);
+    ctx.moveTo(84, 9.5); ctx.lineTo(86, 46);
+    ctx.stroke();
+  });
+}
+
+/* 5) 城市综合体：双塔 + 连廊裙楼，塔身镂空（透出天空） */
+function drawGzComplex(cx, by, L) {
+  const s = 1.6, x0 = 11, w = 122, h = 86;
+  gzFrame(cx, by, x0, w, h, s, (lw) => {
+    // ---- 左塔（落地）----
+    // 右侧面
+    gzPoly([[38, 14], [46, 19.5], [46, 85], [38, 85]], L.low);
+    // 正面（带镂空门洞）
+    ctx.save();
+    ctx.beginPath();
+    gzRectSub(12, 13, 26, 72);        // 正面 12..38, 13..85
+    gzRectSub(17, 27, 13, 55);        // 镂空 17..30, 27..82
+    ctx.fillStyle = L.body; ctx.fill('evenodd');
+    ctx.clip('evenodd');
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw; ctx.beginPath();
+    for (let y = 16.2; y < 85; y += 4.2) { ctx.moveTo(11, y); ctx.lineTo(39, y); }
+    ctx.stroke();
+    ctx.restore();
+    // 左塔侧面竖缝
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw; ctx.globalAlpha = 0.85; ctx.beginPath();
+    ctx.moveTo(40.7, 15.5); ctx.lineTo(40.7, 85); ctx.moveTo(43.2, 17.5); ctx.lineTo(43.2, 85);
+    ctx.stroke(); ctx.globalAlpha = 1;
+
+    // ---- 右塔（坐在裙楼上）----
+    // 右侧面
+    gzPoly([[88, 25], [97, 25], [97, 67], [88, 67]], L.low);
+    // 正面（两个镂空）
+    ctx.save();
+    ctx.beginPath();
+    gzRectSub(60, 18, 28, 49);        // 正面 60..88, 18..67
+    gzRectSub(70, 22, 10, 20);        // 镂空 A：70..80, 22..42
+    gzRectSub(80, 22, 8, 10);         // 镂空 B：80..88, 22..32
+    ctx.fillStyle = L.body; ctx.fill('evenodd');
+    ctx.clip('evenodd');
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw; ctx.beginPath();
+    for (let y = 21; y < 67; y += 4.2) { ctx.moveTo(59, y); ctx.lineTo(89, y); }
+    ctx.stroke();
+    ctx.restore();
+    // 右塔侧面竖缝
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw; ctx.globalAlpha = 0.85; ctx.beginPath();
+    ctx.moveTo(91, 26); ctx.lineTo(91, 67); ctx.moveTo(94, 26); ctx.lineTo(94, 67);
+    ctx.stroke(); ctx.globalAlpha = 1;
+
+    // ---- 裙楼 + 右翼（浅色）----
+    const podium = [[46, 64], [104, 64], [104, 59.5], [120, 59.5], [124.5, 63.5], [131, 65], [132.5, 85], [46, 85]];
+    gzPoly(podium, L.low);
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(podium[0][0], podium[0][1]);
+    for (let i = 1; i < podium.length; i++) ctx.lineTo(podium[i][0], podium[i][1]);
+    ctx.closePath(); ctx.clip();
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw; ctx.beginPath();
+    for (let y = 67.6; y < 85; y += 4.2) { ctx.moveTo(44, y); ctx.lineTo(134, y); }
+    ctx.moveTo(124.5, 60); ctx.lineTo(126.5, 85);
+    ctx.stroke();
+    ctx.restore();
+
+    // 金色屋顶线
+    ctx.strokeStyle = L.accent; ctx.lineWidth = lw * 1.65; ctx.beginPath();
+    ctx.moveTo(12, 13); ctx.lineTo(38, 14);
+    ctx.moveTo(60, 18); ctx.lineTo(85, 18); ctx.lineTo(88, 24.5);
+    ctx.stroke();
+    ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(38, 13.8, 1.9, 0, TAU); ctx.arc(85, 17.8, 1.9, 0, TAU); ctx.fill();
+  });
+}
+
+/* 6) 广州塔：双曲线细腰、顶部碗口、扭转格栅与长天线 */
+function drawGzCanton(cx, by, L) {
+  const s = 1.4, x0 = 11, w = 35, h = 171, c = 28.5;
+  gzFrame(cx, by, x0, w, h, s, (lw) => {
+    // 塔身
+    const body = () => {
+      ctx.beginPath();
+      ctx.moveTo(17, 45.5);
+      ctx.bezierCurveTo(19.5, 42.5, 37.5, 42.5, 40, 45.5);
+      ctx.bezierCurveTo(40.2, 55, 35.4, 69, 34.6, 86);
+      ctx.bezierCurveTo(34, 105, 38.4, 132, 43.6, 167.5);
+      ctx.bezierCurveTo(40.5, 170.5, 16.5, 170.5, 13.4, 167.5);
+      ctx.bezierCurveTo(18.6, 132, 23, 105, 22.4, 86);
+      ctx.bezierCurveTo(21.6, 69, 16.8, 55, 17, 45.5);
+      ctx.closePath();
+    };
+    body(); ctx.fillStyle = L.body; ctx.fill();
+    // 扭转格栅
+    ctx.save(); body(); ctx.clip();
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw * 0.9;
+    // 竖向（收腰）柱线
+    ctx.beginPath();
+    for (let i = -3; i <= 3; i++) {
+      ctx.moveTo(c + i * 3.75, 44);
+      ctx.quadraticCurveTo(c + i * 1.95, 86, c + i * 4.9, 170);
+    }
+    ctx.stroke();
+    // 斜向扭转线（两组，形成网格）
+    ctx.globalAlpha = 0.7; ctx.beginPath();
+    for (let i = -6; i <= 6; i++) {
+      ctx.moveTo(c + i * 2.6, 45);
+      ctx.quadraticCurveTo(c + i * 1.35, 86, c + i * 4.3 + 4.5, 169);
+      ctx.moveTo(c + i * 2.6, 45);
+      ctx.quadraticCurveTo(c + i * 1.35, 86, c + i * 4.3 - 4.5, 169);
+    }
+    ctx.stroke();
+    // 环向弧线
+    ctx.globalAlpha = 0.55; ctx.beginPath();
+    for (const y of [58, 70, 86, 102, 120, 138, 154]) {
+      const k = Math.pow(Math.abs(y - 86) / 60, 1.4);
+      const hw = (6.6 + 0.36 * Math.abs(y - 86) + (y > 140 ? 0.06 * (y - 140) : 0)) * 1.06;
+      ctx.moveTo(c - hw, y); ctx.quadraticCurveTo(c, y + 2.6 + k * 0.6, c + hw, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+    // 右侧受光面
+    ctx.save(); body(); ctx.clip();
+    ctx.fillStyle = L.low; ctx.globalAlpha = 0.34;
+    ctx.beginPath(); ctx.moveTo(c + 1.5, 44); ctx.lineTo(c + 20, 44); ctx.lineTo(c + 20, 171); ctx.lineTo(c + 3.5, 171); ctx.quadraticCurveTo(c + 1, 110, c + 1.5, 44); ctx.fill();
+    ctx.restore();
+    // 顶部碗口
+    ctx.fillStyle = L.low; ctx.beginPath(); ctx.ellipse(c, 45.2, 11.7, 2.9, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw; ctx.beginPath(); ctx.ellipse(c, 45.2, 11.7, 2.9, 0, 0.08, Math.PI - 0.08); ctx.stroke();
+    // 天线
+    ctx.strokeStyle = L.body;
+    ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(c, 43); ctx.lineTo(c, 30); ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(c, 30); ctx.lineTo(c, 10.5); ctx.stroke();
+    ctx.fillStyle = L.accent;
+    ctx.fillRect(c - 1.7, 30.4, 3.4, 1.9);
+    ctx.fillRect(c - 1.4, 34.6, 2.8, 1.6);
+    ctx.beginPath(); ctx.arc(c, 9.8, 1.8, 0, TAU); ctx.fill();
+  });
+}
+
+/* 7) 菱形网格塔楼：微收放的塔身 + 菱形斜交网格 + 金冠 */
+function drawGzDiagrid(cx, by, L) {
+  const s = 1.7, x0 = 10, w = 35, h = 115;
+  gzFrame(cx, by, x0, w, h, s, (lw) => {
+    const body = () => {
+      ctx.beginPath();
+      ctx.moveTo(16.5, 11.5);
+      ctx.quadraticCurveTo(27.5, 10.2, 38.5, 11.5);
+      ctx.quadraticCurveTo(41.5, 17, 42.8, 28);
+      ctx.bezierCurveTo(43.3, 50, 43.6, 82, 43.6, 114);
+      ctx.lineTo(12.6, 114);
+      ctx.bezierCurveTo(12.6, 86, 13, 55, 13.8, 31);
+      ctx.quadraticCurveTo(14.6, 18, 16.5, 11.5);
+      ctx.closePath();
+    };
+    body(); ctx.fillStyle = L.body; ctx.fill();
+    // 右侧受光面
+    ctx.save(); body(); ctx.clip();
+    ctx.fillStyle = L.low; ctx.globalAlpha = 0.5; ctx.fillRect(37.6, 8, 8, 108); ctx.globalAlpha = 1;
+    // 菱形网格
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw * 0.85;
+    const ys = [];
+    for (let y = 11.5; y <= 115; y += 7.4) ys.push(y);
+    ctx.beginPath();
+    for (const y of ys) { ctx.moveTo(10, y); ctx.lineTo(46, y); }
+    ctx.stroke();
+    ctx.beginPath();
+    for (let r = 0; r < ys.length - 1; r++) {
+      const y0 = ys[r], y1 = ys[r + 1];
+      for (let k = -1; k < 7; k++) {
+        const xc = 13.5 + k * 5.4;
+        ctx.moveTo(xc - 3.4, y0); ctx.lineTo(xc + 3.4, y1);
+        ctx.moveTo(xc + 3.4, y0); ctx.lineTo(xc - 3.4, y1);
+      }
+    }
+    ctx.stroke();
+    // 每隔几层加粗一道横带
+    ctx.lineWidth = lw * 1.7; ctx.beginPath();
+    for (const y of [33.7, 56, 78.3, 100.6]) { ctx.moveTo(10, y); ctx.lineTo(46, y); }
+    ctx.stroke();
+    ctx.restore();
+    // 金冠
+    ctx.strokeStyle = L.accent; ctx.lineWidth = lw * 2.0; ctx.beginPath();
+    ctx.moveTo(17.2, 11.8); ctx.quadraticCurveTo(27.5, 10.6, 37.8, 11.8); ctx.stroke();
+    ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(27.5, 11.2, 1.9, 0, TAU); ctx.fill();
+  });
+}
+
+/* 8) 拱桥与伴塔：水滴形桥塔（金环）+ 大跨拱桥与吊杆 */
+function drawGzBridge(cx, by, L) {
+  const s = 1.35, x0 = 11, w = 191, h = 66;
+  gzFrame(cx, by, x0, w, h, s, (lw) => {
+    // 地面基座
+    ctx.fillStyle = L.low; ctx.fillRect(13, 62.2, 189, 2.4);
+    // ---- 桥塔：外壳（带内孔，透出天空）----
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(20, 62);
+    ctx.bezierCurveTo(18.5, 45, 25, 23, 35.5, 15.5);
+    ctx.bezierCurveTo(40, 12.5, 46, 14, 50, 21);
+    ctx.bezierCurveTo(55, 30, 55.6, 48, 56.4, 62);
+    ctx.closePath();
+    // 内孔
+    ctx.moveTo(25, 62);
+    ctx.bezierCurveTo(25, 47, 29, 28, 36.8, 22.8);
+    ctx.bezierCurveTo(43, 24, 48.6, 40, 50.2, 62);
+    ctx.closePath();
+    ctx.fillStyle = L.low; ctx.fill('evenodd');
+    ctx.restore();
+    // 塔内三脚架 + 横梁
+    ctx.strokeStyle = L.body;
+    ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath();
+    ctx.moveTo(34, 24); ctx.lineTo(25.2, 61);
+    ctx.moveTo(37, 24); ctx.lineTo(36.6, 60);
+    ctx.moveTo(40, 24); ctx.lineTo(50.2, 61);
+    ctx.stroke();
+    ctx.lineWidth = 1.9; ctx.beginPath(); ctx.moveTo(27.5, 57.5); ctx.lineTo(48.5, 57.5); ctx.stroke();
+    // 塔顶金环
+    ctx.strokeStyle = L.accent; ctx.lineWidth = 2.7; ctx.beginPath(); ctx.arc(36.8, 17.6, 5.1, 0, TAU); ctx.stroke();
+    ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(36.8, 9.4, 1.7, 0, TAU); ctx.fill();
+
+    // ---- 桥面 ----
+    ctx.fillStyle = L.body;
+    ctx.fillRect(15, 58.2, 186, 4.0);
+    // 桥面白线
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw * 0.9; ctx.beginPath(); ctx.moveTo(58, 59.6); ctx.lineTo(198, 59.6); ctx.stroke();
+    // 右端小墩
+    ctx.fillStyle = L.body; ctx.fillRect(195.5, 55.2, 5.5, 7.4); ctx.fillRect(199.5, 52.6, 2.2, 3.2);
+
+    // ---- 主拱 ----
+    const outer = (x0_, y0_, cx1, cy1, cx2, cy2, x1, y1) => { ctx.moveTo(x0_, y0_); ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1); };
+    ctx.beginPath();
+    outer(56, 58.6, 66, 43.5, 96, 34, 126, 34);
+    outer(126, 34, 156, 34, 184, 45, 197.5, 58.6);
+    ctx.lineTo(197.5, 58.6);
+    ctx.bezierCurveTo(184, 48.6, 156, 40.2, 126, 40.2);
+    ctx.bezierCurveTo(96, 40.2, 66, 48.8, 56, 58.6);
+    ctx.closePath();
+    ctx.fillStyle = L.body; ctx.fill();
+    // 拱上缘白线
+    ctx.strokeStyle = L.line; ctx.lineWidth = lw; ctx.beginPath();
+    outer(58, 56.6, 67.5, 42.2, 96.5, 33, 126, 33);
+    ctx.stroke();
+    // 吊杆（拱腹至桥面）
+    const archY = (x) => {
+      const t = (x - 126) / 70;
+      const yOuter = 34 + (t < 0 ? -1 : 1) * 0; // placeholder, replaced below
+      const ax = Math.abs(t);
+      return 40.2 + ax * ax * 16.2 + ax * 2.2;
+    };
+    ctx.strokeStyle = L.body; ctx.lineWidth = 1.25; ctx.beginPath();
+    for (let x = 66; x <= 192; x += 7.6) {
+      const yy = Math.min(57.8, archY(x));
+      ctx.moveTo(x, yy); ctx.lineTo(x, 58.4);
+    }
+    ctx.stroke();
+  });
+}
+
 function drawLandmarks(offset, baseY) {
   const span = city.lmSpan, L = city.lm;
   const shift = -mod(offset, span);
@@ -1890,8 +2282,10 @@ function drawWeatherIcon(id, x, y, s, col, boltCol) {
 function drawBackdrop() {
   const sk = skylines[cityId];
   drawSkylineRow(sk.far, scroll.far, GROUND + 2, { main: city.far, alt: city.far }, 'rgba(255,255,255,.32)', 'rgba(255,246,214,.55)');
-  drawLandmarks(scroll.lm, GROUND + 2);
+  const lmFront = cityId === 'guangzhou';
+  if (!lmFront) drawLandmarks(scroll.lm, GROUND + 2);
   drawSkylineRow(sk.near, scroll.near, GROUND + 2, { main: city.mid, alt: city.near }, city.bldg.line, 'rgba(255,240,190,.55)');
+  if (lmFront) drawLandmarks(scroll.lm, GROUND + 2);
 }
 function drawBackground() {
   drawSky();
