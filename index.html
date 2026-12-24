@@ -549,7 +549,7 @@ const CITIES = {
     bldg: { top: '#3d8b99', low: '#5ba6ae', line: 'rgba(255,255,255,.22)', win: 'rgba(255,228,164,.85)', cap: '#ffd489', outline: 'rgba(16,58,70,.42)', side: 'rgba(255,255,255,.13)' },
     ground: ['#e2bd76', '#c99d58', '#a87f43'], accent: '#ffd23f',
     lm: { body: '#3c8a99', low: '#5ba6ae', line: 'rgba(255,255,255,.32)', accent: '#ffd489', outline: 'rgba(16,58,70,.3)' },
-    // 7 个地标固定在地图坐标上（间距 470、一圈 3290；随地标层 0.22 视差滚动，约每 210 米经过一座）
+    // 7 个地标固定在地图坐标上（间距 470、一圈 3290；与近景楼群同速 0.36 视差，约每 130 米经过一座；相对周围楼群不滑动）
     landmarks: [{ x: 235, draw: drawGzStep }, { x: 705, draw: drawGzTwin }, { x: 1175, draw: drawGzRoofHall }, { x: 1645, draw: drawGzComplex }, { x: 2115, draw: drawGzCanton }, { x: 2585, draw: drawGzDiagrid }, { x: 3055, draw: drawGzBridge }]
   },
   shenzhen: {
@@ -689,7 +689,7 @@ let shake = 0, overAt = 0, overReason = '', newBest = false, time = 0;
 let jumpFlash = 0, landFlash = 0, hintTimer = 0, toast = { text: '', until: 0 };
 let best = 0;
 let overBtn = { again: null, city: null, revive: null };
-const scroll = { cloud: 0, far: 0, lm: 0, near: 0, road: 0 };
+const scroll = { cloud: 0, far: 0, near: 0, road: 0 };
 /* 背景高铁：8 节白色编组（造型 B）在远景高架桥上随机往返（方向交替、间隔随机），桥墩藏进楼群，列车从楼顶上方驶过 */
 const HSR_W = 1076, HSR_BOT = 62.2, HSR_SCALE = 0.40;
 const HSR_HEAD_W = 120, HSR_CAR_W = 130, HSR_MID_GAP = 8;
@@ -1422,7 +1422,7 @@ function update(dt) {
     runSpeed = curSpeed();
     const dx = runSpeed * dt;
     scrollX += dx;
-    scroll.cloud += dx * 0.05; scroll.far += dx * 0.12; scroll.lm += dx * 0.22; scroll.near += dx * 0.36; scroll.road += dx;
+    scroll.cloud += dx * 0.05; scroll.far += dx * 0.12; scroll.near += dx * 0.36; scroll.road += dx;
     addMission('dist', dx / 10);
     // 通勤分 = 里程 × 连击倍率 × 天气倍率
     score += (dx / 10) * comboMult() * weatherMult();
@@ -1673,7 +1673,7 @@ function update(dt) {
   } else {
     // 菜单背景缓慢滚动
     const dx = 34 * dt;
-    scroll.cloud += dx * 0.05; scroll.far += dx * 0.12; scroll.lm += dx * 0.22; scroll.near += dx * 0.36; scroll.road += dx;
+    scroll.cloud += dx * 0.05; scroll.far += dx * 0.12; scroll.near += dx * 0.36; scroll.road += dx;
   }
   // 粒子 / 飘字
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -2140,18 +2140,25 @@ function drawGzBridge(cx, by, L) {
   });
 }
 
-function drawLandmarks(offset, baseY) {
-  const span = city.lmSpan, L = city.lm;
+function landmarkCenters(offset) {
+  const span = city.lmSpan, out = [];
   const shift = -mod(offset, span);
   const xl = viewWorldLeft() - 140, xr = viewWorldRight() + 140;
   for (let pass = 0; pass < 2; pass++) {
     const ox = shift + pass * span;
     if (ox > xr || ox + span < xl) continue;
-    for (const lm of city.landmarks) {
-      const cx = ox + lm.x;
+    for (let k = 0; k < city.landmarks.length; k++) {
+      const lm = city.landmarks[k], cx = ox + lm.x;
       if (cx < xl - 10 || cx > xr + 10) continue;
-      ctx.save(); lm.draw(cx, baseY, L); ctx.restore();
+      out.push({ cx, lm, k });
     }
+  }
+  return out;
+}
+function drawLandmarks(offset, baseY) {
+  const L = city.lm;
+  for (const { cx, lm } of landmarkCenters(offset)) {
+    ctx.save(); lm.draw(cx, baseY, L); ctx.restore();
   }
 }
 function drawStormClouds(shift) {
@@ -2570,11 +2577,13 @@ function drawBackdrop() {
   const sk = skylines[cityId];
   drawHsrScene();
   drawSkylineRow(sk.far, scroll.far, GROUND + 2, { main: city.far, alt: city.far }, 'rgba(255,255,255,.32)', 'rgba(255,246,214,.55)');
-  // 广州地标固定在世界坐标上（与其他城市一样随地标层视差滚动），只把绘制顺序放到近景天际线之后，低矮地标不被楼群遮挡
+  // 地标与所在城市层同速滚动，钉死在地图坐标上，不会相对周围楼群滑动：
+  // 广州地标画在近景楼群之前（不被矮楼遮挡），所以锁定近景层 scroll.near；其他城市地标夹在远景与近景之间，锁定远景层 scroll.far
   const lmFront = cityId === 'guangzhou';
-  if (!lmFront) drawLandmarks(scroll.lm, GROUND + 2);
+  const lmOff = lmFront ? scroll.near : scroll.far;
+  if (!lmFront) drawLandmarks(lmOff, GROUND + 2);
   drawSkylineRow(sk.near, scroll.near, GROUND + 2, { main: city.mid, alt: city.near }, city.bldg.line, 'rgba(255,240,190,.55)');
-  if (lmFront) drawLandmarks(scroll.lm, GROUND + 2);
+  if (lmFront) drawLandmarks(lmOff, GROUND + 2);
 }
 function drawBackground() {
   drawSky();
@@ -6455,6 +6464,20 @@ window.__game = {
   get baseSpeed() { const t = TIERS[ride]; return t.speed + Math.min(t.gain, meters * t.rate); },
   get best() { return best; },
   get scrolling() { return scrollX; },
+  get scrollLayers() { return { cloud: +scroll.cloud.toFixed(2), far: +scroll.far.toFixed(2), near: +scroll.near.toFixed(2), road: +scroll.road.toFixed(2) }; },
+  // 地标层调试信息：实际使用的滚动偏移、所在层、当前屏上可见地标中心 x（世界坐标，含缩放前）
+  get landmarkView() {
+    const front = cityId === 'guangzhou';
+    const off = front ? scroll.near : scroll.far;
+    const pts = landmarkCenters(off);
+    const sk = skylines[cityId];
+    return {
+      city: cityId, layer: front ? 'near' : 'far', front, offset: +off.toFixed(2),
+      nearOffset: +scroll.near.toFixed(2), farOffset: +scroll.far.toFixed(2), span: city.lmSpan,
+      nearShift: +mod(scroll.near, sk.near.span).toFixed(2), farShift: +mod(scroll.far, sk.far.span).toFixed(2),
+      centers: pts.map(o => +o.cx.toFixed(2)), centerIds: pts.map(o => o.k)
+    };
+  },
   get missions() { return store.missions.map(m => m ? { type: m.type, label: m.label, progress: m.progress, target: m.target, done: !!m.done } : null); },
   get overAge() { return state === 'over' ? performance.now() - overAt : 0; },
   get tier() { return ride; },
