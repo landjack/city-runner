@@ -43,7 +43,7 @@
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="game" width="432" height="768" aria-label="上班快跑：踩着滑板出发，点按跳跃、可二段跳，按住压低滑板钻过招牌；路上吃到自行车、摩托车、汽车就能坐上去并加速，撞到障碍只会撞掉座驾、滑板继续滑；可选晴天、大雾、暴雨、小雨、台风；带原创合成背景轻音乐"></canvas></div>
+<div id="stage"><canvas id="game" width="432" height="768" aria-label="上班快跑：踩着滑板出发，点按跳跃、可二段跳，按住压低滑板钻过招牌；路上吃到自行车、摩托车、汽车就能坐上去并加速，撞到障碍只会撞掉座驾、滑板继续滑；可选晴天、大雾、暴雨、小雨、台风；带原创合成动感电子背景音乐"></canvas></div>
 <script>
 (() => {
 'use strict';
@@ -171,144 +171,277 @@ function sfx(kind) {
   else if (kind === 'revive') { tone(520, 780, 0.1, 'triangle', 0.07); tone(780, 1040, 0.1, 'triangle', 0.07, 0.09); tone(1040, 1560, 0.18, 'sine', 0.06, 0.18); }
 }
 
-/* ---------- 背景轻音乐：WebAudio 实时合成的原创小调，无任何外部音频素材 ---------- */
+/* ---------- 背景音乐：WebAudio 实时合成的原创动感电子纯音乐（128 BPM · E 小调 · 16 小节循环），无任何外部音频素材 ---------- */
 const MUSIC = {
-  bpm: 96, stepDur: 60 / 96 / 2, steps: 64, gain: 0.62, title: '通勤小调（原创合成）',
-  step: 0, nextTime: 0, timer: null, bus: null, delay: null, wet: null, fb: null, noise: null
+  bpm: 128, stepDur: 60 / 128 / 4, steps: 256, gain: 0.35, title: '城市冲刺（原创合成）',
+  step: 0, nextTime: 0, timer: null, rig: null
 };
-// 8 小节循环和声（本作原创编排）
-const MUSIC_CHORDS = [
-  { bass: 48, pad: [60, 64, 67, 71] }, // Cmaj7
-  { bass: 45, pad: [57, 60, 64, 67] }, // Am7
-  { bass: 41, pad: [53, 57, 60, 64] }, // Fmaj7
-  { bass: 43, pad: [55, 59, 62, 65] }, // G7
-  { bass: 48, pad: [60, 64, 67, 71] }, // Cmaj7
-  { bass: 40, pad: [52, 55, 59, 62] }, // Em7
-  { bass: 41, pad: [53, 57, 60, 64] }, // Fmaj7
-  { bass: 43, pad: [55, 59, 62, 64] }  // G6
-];
-// 原创五声音阶旋律：[起始八分音符步, MIDI 音高, 持续步数]
-const MUSIC_MELODY = [
-  [0, 76, 2], [2, 79, 1], [3, 76, 1], [4, 74, 1], [5, 72, 2], [7, 74, 1],
-  [8, 76, 2], [10, 72, 1], [11, 69, 1], [12, 72, 2], [14, 74, 1], [15, 76, 1],
-  [16, 79, 2], [18, 76, 1], [19, 72, 1], [20, 74, 1], [21, 72, 2], [23, 69, 1],
-  [24, 74, 2], [26, 71, 1], [27, 74, 1], [28, 79, 2], [30, 76, 1], [31, 74, 1],
-  [32, 72, 1], [33, 74, 1], [34, 76, 2], [36, 79, 1], [37, 81, 1], [38, 79, 2],
-  [40, 76, 2], [42, 74, 1], [43, 71, 1], [44, 74, 1], [45, 76, 2], [47, 72, 1],
-  [48, 69, 1], [49, 72, 1], [50, 76, 2], [52, 74, 1], [53, 72, 1], [54, 69, 2],
-  [56, 71, 1], [57, 74, 1], [58, 76, 1], [59, 79, 1], [60, 76, 2], [62, 74, 1]
+// 16 小节原创和声进行（E 小调）：A 段 Em–C–G–D ×2；B 段 C–D–Em–G / C–D–Bm–B(属和弦) 解决回 Em
+const MUSIC_CHART = ['Em', 'C', 'G', 'D', 'Em', 'C', 'G', 'D', 'C', 'D', 'Em', 'G', 'C', 'D', 'Bm', 'B'];
+const MUSIC_CHORDS = {
+  Em: { bass: 40, arp: [52, 55, 59, 64], pad: [52, 59, 64, 67] },
+  C:  { bass: 36, arp: [52, 55, 60, 64], pad: [52, 55, 60, 67] },
+  G:  { bass: 43, arp: [55, 59, 62, 67], pad: [55, 59, 62, 67] },
+  D:  { bass: 38, arp: [57, 62, 66, 69], pad: [50, 57, 62, 66] },
+  Bm: { bass: 35, arp: [54, 59, 62, 66], pad: [54, 59, 62, 66] },
+  B:  { bass: 35, arp: [54, 59, 63, 66], pad: [47, 54, 59, 63] }
+};
+// 原创十六分音符贝斯走向（相对根音的半音偏移：0 根音 / 12 高八度 / 7 五度）
+const MUSIC_BASS_PAT = [0, 0, 12, 0, 0, 12, 0, 12, 0, 0, 12, 0, 0, 12, 7, 12];
+// 原创十六分琶音音型（和弦内音索引）
+const MUSIC_ARP_PAT = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 2, 3, 2, 1];
+// 原创主旋律：[小节内十六分步, MIDI 音高, 持续步数]（全曲新写，未引用任何现成曲目）
+const MUSIC_LEAD = [
+  [[0, 76, 2], [2, 76, 1], [3, 79, 1], [4, 78, 2], [6, 76, 1], [7, 74, 1], [8, 71, 2], [10, 74, 1], [11, 76, 1], [12, 78, 2], [14, 76, 1], [15, 74, 1]],
+  [[0, 72, 2], [2, 76, 1], [3, 79, 1], [4, 76, 2], [6, 74, 1], [7, 72, 1], [8, 67, 2], [10, 72, 1], [11, 74, 1], [12, 76, 3]],
+  [[0, 74, 2], [2, 79, 1], [3, 83, 1], [4, 81, 2], [6, 79, 1], [7, 74, 1], [8, 71, 2], [10, 74, 1], [11, 79, 1], [12, 81, 2], [14, 79, 1], [15, 78, 1]],
+  [[0, 78, 2], [2, 81, 1], [3, 78, 1], [4, 76, 1], [5, 74, 2], [7, 76, 1], [8, 78, 2], [10, 81, 1], [11, 83, 1], [12, 81, 2], [14, 78, 1], [15, 76, 1]],
+  [[0, 76, 2], [2, 76, 1], [3, 79, 1], [4, 78, 2], [6, 76, 1], [7, 74, 1], [8, 71, 2], [10, 74, 1], [11, 76, 1], [12, 79, 2], [14, 78, 1], [15, 76, 1]],
+  [[0, 72, 2], [2, 76, 1], [3, 79, 1], [4, 76, 2], [6, 74, 1], [7, 72, 1], [8, 67, 2], [10, 72, 1], [11, 74, 1], [12, 76, 2], [14, 79, 1], [15, 76, 1]],
+  [[0, 71, 1], [1, 74, 1], [2, 79, 2], [4, 78, 1], [5, 79, 1], [6, 81, 2], [8, 79, 1], [9, 78, 1], [10, 76, 2], [12, 74, 1], [13, 76, 1], [14, 78, 2]],
+  [[0, 81, 2], [2, 78, 1], [3, 74, 1], [4, 76, 1], [5, 78, 1], [6, 81, 2], [8, 83, 1], [9, 81, 1], [10, 78, 2], [12, 74, 1], [13, 76, 1], [14, 78, 1], [15, 81, 1]],
+  [[0, 79, 2], [2, 76, 1], [3, 79, 1], [4, 84, 2], [6, 83, 1], [7, 79, 1], [8, 76, 2], [10, 79, 1], [11, 81, 1], [12, 83, 2], [14, 81, 1], [15, 79, 1]],
+  [[0, 81, 2], [2, 78, 1], [3, 81, 1], [4, 86, 2], [6, 84, 1], [7, 81, 1], [8, 78, 2], [10, 81, 1], [11, 83, 1], [12, 81, 2], [14, 78, 1], [15, 76, 1]],
+  [[0, 83, 2], [2, 79, 1], [3, 76, 1], [4, 79, 2], [6, 78, 1], [7, 76, 1], [8, 71, 2], [10, 76, 1], [11, 78, 1], [12, 79, 2], [14, 78, 1], [15, 74, 1]],
+  [[0, 76, 2], [2, 79, 1], [3, 83, 1], [4, 86, 2], [6, 83, 1], [7, 81, 1], [8, 79, 2], [10, 81, 1], [11, 83, 1], [12, 81, 2], [14, 79, 1], [15, 76, 1]],
+  [[0, 79, 2], [2, 76, 1], [3, 79, 1], [4, 84, 2], [6, 83, 1], [7, 79, 1], [8, 76, 2], [10, 79, 1], [11, 81, 1], [12, 83, 2], [14, 84, 1], [15, 83, 1]],
+  [[0, 81, 2], [2, 78, 1], [3, 81, 1], [4, 86, 2], [6, 84, 1], [7, 81, 1], [8, 78, 2], [10, 81, 1], [11, 83, 1], [12, 86, 2], [14, 83, 1], [15, 81, 1]],
+  [[0, 78, 2], [2, 74, 1], [3, 78, 1], [4, 83, 2], [6, 81, 1], [7, 78, 1], [8, 74, 2], [10, 78, 1], [11, 83, 1], [12, 81, 2], [14, 83, 1], [15, 81, 1]],
+  [[0, 83, 2], [2, 78, 1], [3, 75, 1], [4, 78, 2], [6, 81, 1], [7, 78, 1], [8, 75, 2], [10, 78, 1], [11, 83, 1], [12, 81, 1], [13, 78, 1], [14, 75, 2]]
 ];
 function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
-function musicPad(midi, t, dur, vol) {
-  const f = mtof(midi), g = actx.createGain();
+/* 音频节点组：bus(总音量→压缩→低通→输出) / duck(侧链压缩总线，底鼓时压低贝斯和声与琶音) / delay(附点八分回声) */
+function makeMusicRig(ac, dest) {
+  const rig = { ac };
+  rig.bus = ac.createGain(); rig.bus.gain.value = 0;
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.16;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 11000; lp.Q.value = 0.35;
+  rig.bus.connect(comp); comp.connect(lp); lp.connect(dest);
+  rig.duck = ac.createGain(); rig.duck.gain.value = 1; rig.duck.connect(rig.bus);
+  rig.delay = ac.createDelay(1.0); rig.delay.delayTime.value = MUSIC.stepDur * 3;
+  const fb = ac.createGain(); fb.gain.value = 0.3;
+  const wet = ac.createGain(); wet.gain.value = 0.26;
+  rig.delay.connect(fb); fb.connect(rig.delay); rig.delay.connect(wet); wet.connect(rig.bus);
+  const nlen = Math.max(1, (ac.sampleRate * 1.5) | 0);
+  rig.noise = ac.createBuffer(1, nlen, ac.sampleRate);
+  const nd = rig.noise.getChannelData(0);
+  for (let i = 0; i < nlen; i++) nd[i] = Math.random() * 2 - 1;
+  return rig;
+}
+function mDuck(rig, t, depth = 0.42, rel = 0.2) {
+  const g = rig.duck.gain;
+  g.setValueAtTime(1, t);
+  g.linearRampToValueAtTime(1 - depth, t + 0.012);
+  g.linearRampToValueAtTime(1, t + rel);
+}
+function mKick(rig, t, vol) {
+  const ac = rig.ac, o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(155, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.11);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+  o.connect(g); g.connect(rig.bus); o.start(t); o.stop(t + 0.26);
+  const c = ac.createOscillator(), cg = ac.createGain();
+  c.type = 'triangle'; c.frequency.setValueAtTime(1100, t); c.frequency.exponentialRampToValueAtTime(180, t + 0.02);
+  cg.gain.setValueAtTime(vol * 0.32, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
+  c.connect(cg); cg.connect(rig.bus); c.start(t); c.stop(t + 0.04);
+}
+function mSnare(rig, t, vol) {
+  const ac = rig.ac;
+  const src = ac.createBufferSource(); src.buffer = rig.noise;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1900; bp.Q.value = 0.8;
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  src.connect(bp); bp.connect(hp); hp.connect(g); g.connect(rig.bus);
+  src.start(t, (t * 5.3) % 1.2, 0.18); src.stop(t + 0.19);
+  const o = ac.createOscillator(), og = ac.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(210, t); o.frequency.exponentialRampToValueAtTime(150, t + 0.07);
+  og.gain.setValueAtTime(vol * 0.55, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+  o.connect(og); og.connect(rig.bus); o.start(t); o.stop(t + 0.11);
+}
+function mHat(rig, t, vol, open) {
+  const ac = rig.ac;
+  const src = ac.createBufferSource(); src.buffer = rig.noise;
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = open ? 7000 : 8200;
+  const g = ac.createGain();
+  const dec = open ? 0.17 : 0.045;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+  src.connect(hp); hp.connect(g); g.connect(rig.bus);
+  src.start(t, (t * 7.31) % 1.2, dec + 0.02); src.stop(t + dec + 0.03);
+}
+function mCrash(rig, t, vol) {
+  const ac = rig.ac; const src = ac.createBufferSource(); src.buffer = rig.noise; src.loop = true;
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 4200;
+  const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+  src.connect(hp); hp.connect(g); g.connect(rig.bus); src.start(t, (t * 3.7) % 0.3); src.stop(t + 1.15);
+}
+function mTom(rig, t, f0, f1, vol) {
+  const ac = rig.ac, o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.14);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+  o.connect(g); g.connect(rig.bus); o.start(t); o.stop(t + 0.2);
+}
+function mBass(rig, midi, t, dur, vol) {
+  const ac = rig.ac, f = mtof(midi), g = ac.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.5);
-  g.gain.setValueAtTime(vol, t + Math.max(0.55, dur - 0.35));
-  g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.55);
-  g.connect(MUSIC.bus);
-  for (const [type, det, k] of [['triangle', -5, 1], ['sine', 6, 0.8]]) {
-    const o = actx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det;
-    const og = actx.createGain(); og.gain.value = k;
-    o.connect(og); og.connect(g); o.start(t); o.stop(t + dur + 0.7);
+  g.gain.linearRampToValueAtTime(vol, t + 0.008);
+  g.gain.setValueAtTime(vol, t + Math.max(0.02, dur * 0.6));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 5;
+  lp.frequency.setValueAtTime(2400, t); lp.frequency.exponentialRampToValueAtTime(320, t + dur);
+  const o1 = ac.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = f;
+  const o2 = ac.createOscillator(); o2.type = 'square'; o2.frequency.value = f;
+  const g2 = ac.createGain(); g2.gain.value = 0.3;
+  const o3 = ac.createOscillator(); o3.type = 'sine'; o3.frequency.value = f;
+  const g3 = ac.createGain(); g3.gain.value = 0.52;
+  o1.connect(lp); lp.connect(g); o2.connect(g2); g2.connect(g); o3.connect(g3); g3.connect(g);
+  g.connect(rig.duck);
+  o1.start(t); o2.start(t); o3.start(t); o1.stop(t + dur + 0.03); o2.stop(t + dur + 0.03); o3.stop(t + dur + 0.03);
+}
+function mPad(rig, notes, t, dur, vol) {
+  const ac = rig.ac;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.16);
+  g.gain.setValueAtTime(vol, t + Math.max(0.2, dur - 0.22));
+  g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.12);
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1900; lp.Q.value = 0.6;
+  lp.connect(g); g.connect(rig.duck);
+  for (const n of notes) {
+    const f = mtof(n);
+    for (const [type, det, k] of [['sawtooth', -7, 0.5], ['sawtooth', 7, 0.5], ['triangle', 0, 0.8]]) {
+      const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det;
+      const og = ac.createGain(); og.gain.value = k;
+      o.connect(og); og.connect(lp); o.start(t); o.stop(t + dur + 0.16);
+    }
   }
 }
-function musicPluck(midi, t, durSec, vol, send = 0) {
-  const f = mtof(midi), g = actx.createGain();
+function mStab(rig, notes, t, vol, dur) {
+  const ac = rig.ac;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.2;
+  lp.frequency.setValueAtTime(4200, t); lp.frequency.exponentialRampToValueAtTime(1200, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  lp.connect(g); g.connect(rig.duck);
+  for (const n of notes) {
+    const f = mtof(n + 12);
+    for (const det of [-6, 6]) {
+      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+      const og = ac.createGain(); og.gain.value = 0.45; o.connect(og); og.connect(lp);
+      o.start(t); o.stop(t + dur + 0.03);
+    }
+  }
+}
+function mArp(rig, midi, t, vol, dur, send) {
+  const ac = rig.ac, f = mtof(midi), g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(vol * 0.32, t + 0.07);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.7;
+  const o1 = ac.createOscillator(); o1.type = 'square'; o1.frequency.value = f;
+  const o2 = ac.createOscillator(); o2.type = 'triangle'; o2.frequency.value = f * 2;
+  const g1 = ac.createGain(); g1.gain.value = 0.5;
+  const g2 = ac.createGain(); g2.gain.value = 0.22;
+  o1.connect(g1); g1.connect(lp); o2.connect(g2); g2.connect(lp);
+  lp.connect(g); g.connect(rig.duck);
+  if (send > 0) { const sg = ac.createGain(); sg.gain.value = send; g.connect(sg); sg.connect(rig.delay); }
+  o1.start(t); o2.start(t); o1.stop(t + dur + 0.03); o2.stop(t + dur + 0.03);
+}
+function mLead(rig, midi, t, dur, vol) {
+  const ac = rig.ac, f = mtof(midi), g = ac.createGain();
   g.gain.setValueAtTime(0.0001, t);
   g.gain.linearRampToValueAtTime(vol, t + 0.012);
-  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * 0.45), t + 0.09);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.24, durSec + 0.2));
-  const o = actx.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
-  const o2 = actx.createOscillator(); o2.type = 'sine'; o2.frequency.value = f * 2;
-  const g2 = actx.createGain(); g2.gain.value = 0.26;
-  o.connect(g); o2.connect(g2); g2.connect(g);
-  g.connect(MUSIC.bus);
-  if (send > 0) { const sg = actx.createGain(); sg.gain.value = send; g.connect(sg); sg.connect(MUSIC.delay); }
-  const end = t + Math.max(0.24, durSec + 0.2) + 0.12;
-  o.start(t); o2.start(t); o.stop(end); o2.stop(end);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * 0.72), t + 0.1);
+  g.gain.setValueAtTime(Math.max(0.0002, vol * 0.72), t + Math.max(0.12, dur * 0.82));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.1);
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2.2;
+  lp.frequency.setValueAtTime(6500, t); lp.frequency.exponentialRampToValueAtTime(2300, t + Math.min(0.28, dur + 0.05));
+  lp.connect(g); g.connect(rig.bus);
+  const sg = ac.createGain(); sg.gain.value = 0.24; g.connect(sg); sg.connect(rig.delay);
+  for (const [type, det, k] of [['sawtooth', -7, 0.55], ['sawtooth', 7, 0.55], ['square', 0, 0.3]]) {
+    const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det;
+    const og = ac.createGain(); og.gain.value = k; o.connect(og); og.connect(lp);
+    o.start(t); o.stop(t + dur + 0.14);
+  }
 }
-function musicBass(midi, t, durSec, vol) {
-  const f = mtof(midi), g = actx.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.03);
-  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * 0.5), t + durSec * 0.62);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + durSec);
-  const o = actx.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
-  const o2 = actx.createOscillator(); o2.type = 'sine'; o2.frequency.value = f;
-  const g2 = actx.createGain(); g2.gain.value = 0.85;
-  o.connect(g); o2.connect(g2); g2.connect(g);
-  g.connect(MUSIC.bus);
-  o.start(t); o2.start(t); o.stop(t + durSec + 0.06); o2.stop(t + durSec + 0.06);
+function mRiser(rig, t, dur, vol) {
+  const ac = rig.ac; const src = ac.createBufferSource(); src.buffer = rig.noise; src.loop = true;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.6;
+  bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(5200, t + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.96);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.03);
+  src.connect(bp); bp.connect(g); g.connect(rig.bus); src.start(t); src.stop(t + dur + 0.05);
 }
-function musicKick(t, vol) {
-  const o = actx.createOscillator(), g = actx.createGain();
-  o.type = 'sine';
-  o.frequency.setValueAtTime(116, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.13);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-  o.connect(g); g.connect(MUSIC.bus); o.start(t); o.stop(t + 0.2);
-}
-function musicShaker(t, vol) {
-  if (!MUSIC.noise) return;
-  const src = actx.createBufferSource(); src.buffer = MUSIC.noise;
-  const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 5200;
-  const g = actx.createGain();
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
-  src.connect(hp); hp.connect(g); g.connect(MUSIC.bus);
-  src.start(t); src.stop(t + 0.08);
-}
-function scheduleMusicStep(step, t) {
-  const bar = (step / 8) | 0, pos = step % 8, ch = MUSIC_CHORDS[bar], sd = MUSIC.stepDur;
+function scheduleMusicStep(rig, step, t) {
+  const sd = MUSIC.stepDur, bar = (step / 16) | 0, pos = step % 16;
+  const chord = MUSIC_CHORDS[MUSIC_CHART[bar]];
+  const secB = bar >= 8;
   if (pos === 0) {
-    for (const n of ch.pad) musicPad(n, t, sd * 8, 0.017);
-    musicBass(ch.bass, t, sd * 3.1, 0.06);
+    mPad(rig, chord.pad, t, sd * 16, secB ? 0.028 : 0.022);
+    if (bar === 0 || bar === 8) mCrash(rig, t, 0.1);
+    else if (bar === 4 || bar === 12) mCrash(rig, t, 0.055);
   }
-  if (pos === 4) musicBass(ch.bass, t, sd * 2.4, 0.05);
-  if (pos === 7) musicBass(ch.bass + 7, t, sd * 1.3, 0.04);
-  if (pos === 1 || pos === 3 || pos === 5 || pos === 7) {
-    musicPluck(ch.pad[[1, 2, 3, 2][(pos - 1) / 2]] + 12, t, sd * 0.9, 0.01, 0.5);
+  // 鼓组：四拍底鼓 + 2/4 拍军鼓 + 反拍开镲 / 十六分闭镲
+  if (pos % 4 === 0) {
+    mKick(rig, t, 0.3);
+    mDuck(rig, t, 0.42, 0.21);
+    mHat(rig, t, 0.02, false);
   }
-  for (const ev of MUSIC_MELODY) {
-    if (((ev[0] / 8) | 0) === bar && ev[0] % 8 === pos) musicPluck(ev[1], t, sd * ev[2], 0.046, 0.42);
+  if (pos === 4 || pos === 12) mSnare(rig, t, 0.21);
+  if (pos % 4 === 2) mHat(rig, t, secB ? 0.095 : 0.075, true);
+  else if (pos % 2 === 1) mHat(rig, t, secB ? 0.036 : 0.026, false);
+  // 第 8、16 小节末尾的军鼓 + 通鼓过门
+  if (bar === 7 || bar === 15) {
+    if (pos === 13) mSnare(rig, t, 0.09);
+    if (pos === 14) { mSnare(rig, t, 0.12); mTom(rig, t, 170, 110, 0.11); }
+    if (pos === 15) { mSnare(rig, t, 0.14); mTom(rig, t, 140, 86, 0.12); }
   }
-  if (pos === 0 || pos === 4) musicKick(t, 0.05);
-  musicShaker(t, (pos === 2 || pos === 6) ? 0.018 : (pos % 2 ? 0.007 : 0.012));
+  // 十六分音符八度跳贝斯
+  {
+    const acc = pos % 4 === 0 ? 1 : (pos % 2 === 0 ? 0.82 : 0.66);
+    mBass(rig, chord.bass + MUSIC_BASS_PAT[pos], t, sd * 0.96, 0.076 * acc);
+  }
+  // 反拍切分和弦
+  if (pos === 2 || pos === 6 || pos === 10 || pos === 14) mStab(rig, chord.pad, t, secB ? 0.042 : 0.034, 0.14);
+  // 十六分琶音（B 段叠加高八度闪光层）
+  {
+    const idx = MUSIC_ARP_PAT[pos];
+    const acc = (pos % 4 === 0 || pos % 8 === 3) ? 1.0 : 0.72;
+    mArp(rig, chord.arp[idx] + 12, t, (secB ? 0.052 : 0.043) * acc, sd * 1.05, 0.3);
+    if (secB && pos % 2 === 0) mArp(rig, chord.arp[idx] + 24, t, 0.02 * acc, sd * 0.9, 0.4);
+  }
+  // 主旋律
+  for (const ev of MUSIC_LEAD[bar]) if (ev[0] === pos) mLead(rig, ev[1], t, sd * ev[2] * 0.94, secB ? 0.115 : 0.104);
+  // B 段前与循环末尾的噪声上升
+  if ((bar === 7 || bar === 15) && pos === 8) mRiser(rig, t, sd * 8, 0.065);
 }
 function applyMusicVolume() {
-  if (!actx || !MUSIC.bus) return;
+  const rig = MUSIC.rig;
+  if (!actx || !rig) return;
   const t = actx.currentTime;
-  MUSIC.bus.gain.cancelScheduledValues(t);
-  MUSIC.bus.gain.setTargetAtTime(store.muted ? 0 : MUSIC.gain, t, 0.05);
+  rig.bus.gain.cancelScheduledValues(t);
+  rig.bus.gain.setTargetAtTime(store.muted ? 0 : MUSIC.gain, t, 0.05);
 }
 function musicTick() {
-  if (!actx || !MUSIC.bus) return;
+  const rig = MUSIC.rig;
+  if (!actx || !rig) return;
   const now = actx.currentTime;
   if (store.muted) { MUSIC.nextTime = now + 0.06; return; }
   if (MUSIC.nextTime < now - 0.3) MUSIC.nextTime = now + 0.06;
   let guard = 0;
   while (MUSIC.nextTime < now + 0.28 && guard++ < 8) {
-    scheduleMusicStep(MUSIC.step, MUSIC.nextTime);
+    scheduleMusicStep(rig, MUSIC.step, MUSIC.nextTime);
     MUSIC.step = (MUSIC.step + 1) % MUSIC.steps;
     MUSIC.nextTime += MUSIC.stepDur;
   }
 }
 function ensureMusic() {
   if (!actx) return;
-  if (!MUSIC.bus) {
-    try {
-      MUSIC.bus = actx.createGain();
-      MUSIC.bus.gain.value = 0;
-      const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200; lp.Q.value = 0.4;
-      MUSIC.bus.connect(lp); lp.connect(actx.destination);
-      MUSIC.delay = actx.createDelay(1.2); MUSIC.delay.delayTime.value = MUSIC.stepDur * 1.5;
-      MUSIC.fb = actx.createGain(); MUSIC.fb.gain.value = 0.26;
-      MUSIC.wet = actx.createGain(); MUSIC.wet.gain.value = 0.3;
-      MUSIC.delay.connect(MUSIC.fb); MUSIC.fb.connect(MUSIC.delay);
-      MUSIC.delay.connect(MUSIC.wet); MUSIC.wet.connect(MUSIC.bus);
-      const len = Math.max(1, (actx.sampleRate * 0.08) | 0);
-      MUSIC.noise = actx.createBuffer(1, len, actx.sampleRate);
-      const data = MUSIC.noise.getChannelData(0);
-      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    } catch (e) { MUSIC.bus = null; return; }
+  if (!MUSIC.rig) {
+    try { MUSIC.rig = makeMusicRig(actx, actx.destination); } catch (e) { MUSIC.rig = null; return; }
   }
   if (!MUSIC.timer) {
     MUSIC.nextTime = actx.currentTime + 0.08;
@@ -316,7 +449,30 @@ function ensureMusic() {
   }
   applyMusicVolume();
 }
-
+/* 离线渲染当前 BGM（同一套合成代码）为 16bit 立体声 WAV，供试听与音频回归测试 */
+async function renderMusicWav(sec = 30, sampleRate = 44100, gain = null) {
+  const oc = new OfflineAudioContext(2, Math.ceil(sampleRate * sec), sampleRate);
+  const rig = makeMusicRig(oc, oc.destination);
+  rig.bus.gain.value = gain == null ? MUSIC.gain : gain;
+  const n = Math.ceil(sec / MUSIC.stepDur);
+  for (let i = 0; i < n; i++) scheduleMusicStep(rig, i % MUSIC.steps, 0.05 + i * MUSIC.stepDur);
+  const buf = await oc.startRendering();
+  const L = buf.getChannelData(0), R = buf.getChannelData(1), len = buf.length;
+  const bytes = 44 + len * 4, ab = new ArrayBuffer(bytes), dv = new DataView(ab);
+  const wr = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  wr(0, 'RIFF'); dv.setUint32(4, bytes - 8, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 2, true);
+  dv.setUint32(24, sampleRate, true); dv.setUint32(28, sampleRate * 4, true); dv.setUint16(32, 4, true); dv.setUint16(34, 16, true);
+  wr(36, 'data'); dv.setUint32(40, len * 4, true);
+  for (let i = 0; i < len; i++) {
+    const l = Math.max(-1, Math.min(1, L[i])), r = Math.max(-1, Math.min(1, R[i]));
+    dv.setInt16(44 + i * 4, l < 0 ? l * 0x8000 : l * 0x7fff, true);
+    dv.setInt16(46 + i * 4, r < 0 ? r * 0x8000 : r * 0x7fff, true);
+  }
+  let s = ''; const u8 = new Uint8Array(ab), CH = 0x8000;
+  for (let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+  return btoa(s);
+}
 /* ============================================================
    城市 / 穿搭 / 地标
 ============================================================ */
@@ -6541,7 +6697,8 @@ window.__game = {
   get bails() { return bails; },
   get lastBail() { return lastBail; },
   get wrecks() { return wrecks.length; },
-  get music() { return { title: MUSIC.title, bpm: MUSIC.bpm, loopSteps: MUSIC.steps, step: MUSIC.step, timer: !!MUSIC.timer, bus: !!MUSIC.bus, muted: store.muted, context: actx ? actx.state : 'none', gain: MUSIC.gain, busGain: MUSIC.bus ? +MUSIC.bus.gain.value.toFixed(3) : 0 }; },
+  get music() { const rig = MUSIC.rig; return { title: MUSIC.title, bpm: MUSIC.bpm, loopSteps: MUSIC.steps, stepDur: +MUSIC.stepDur.toFixed(5), step: MUSIC.step, timer: !!MUSIC.timer, bus: !!rig, muted: store.muted, context: actx ? actx.state : 'none', gain: MUSIC.gain, busGain: rig ? +rig.bus.gain.value.toFixed(3) : 0, section: MUSIC.step < 128 ? 'A' : 'B', bars: 16 }; },
+  debugMusicRender(sec = 30, sampleRate = 44100, gain = null) { return renderMusicWav(sec, sampleRate, gain); },
   selectChar, cycleChar, selectWeather, cycleWeather, triggerLightning,
   setTier(t, snap = true) { ride = clamp(t | 0, 0, 3); zoomTarget = TIERS[ride].zoom; if (snap) zoom = zoomTarget; maxRide = Math.max(maxRide, ride); },
   setPaused(v) { paused = !!v; },
