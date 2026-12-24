@@ -339,7 +339,7 @@ const WEATHERS = [
   { id: 'sunny', name: '晴天', mult: 1.0, skyMix: 0, sun: 1, cloud: '#ffffff', cloudA: 1, cloudSpeed: 1, cloudDrift: 0, cloudScale: 1 },
   { id: 'drizzle', name: '小雨', mult: 1.15, skyTop: '#6f8a9d', skyBot: '#c5d2d5', skyMix: 0.6, sun: 0.16, sunTint: '#f4f7ef', cloud: '#e8eff1', cloudA: 0.72, cloudSpeed: 1.15, cloudDrift: 8, cloudScale: 1.25, dark: 'rgba(16,34,48,.07)', rain: { n: 54, speed: 690, len: 12, alpha: 0.34, wind: -0.14, width: 1.25 }, splash: 0.55 },
   { id: 'fog', name: '大雾', mult: 1.25, skyTop: '#b6c5c8', skyBot: '#e3e8e3', skyMix: 0.76, sun: 0.22, sunTint: '#fff1cd', cloud: '#ffffff', cloudA: 0.3, cloudSpeed: 0.55, cloudDrift: 3, cloudScale: 1.15, fog: 1 },
-  { id: 'storm', name: '暴雨', mult: 1.4, skyTop: '#1b2838', skyBot: '#465b6c', skyMix: 0.83, sun: 0, cloud: '#3a4858', cloudA: 0.86, cloudSpeed: 1.75, cloudDrift: 14, cloudScale: 1.2, stormCloud: '#344252', stormAlpha: 0.95, dark: 'rgba(8,20,34,.24)', rain: { n: 150, speed: 1180, len: 28, alpha: 0.52, wind: -0.3, width: 1.75 }, splash: 1, lightning: 1, drag: 0.88 },
+  { id: 'storm', name: '暴雨', mult: 1.4, skyTop: '#1b2838', skyBot: '#465b6c', skyMix: 0.83, sun: 0, cloud: '#3a4858', cloudA: 0.86, cloudSpeed: 1.75, cloudDrift: 14, cloudScale: 1.2, stormCloud: '#344252', stormAlpha: 0.95, dark: 'rgba(8,20,34,.24)', rain: { n: 150, speed: 1180, len: 28, alpha: 0.52, wind: -0.3, width: 1.75 }, splash: 1, lightning: 1, drag: 0.88, wet: 1 },
   { id: 'typhoon', name: '台风', mult: 1.5, skyTop: '#253746', skyBot: '#637981', skyMix: 0.78, sun: 0, cloud: '#3d4e5b', cloudA: 0.9, cloudSpeed: 3.2, cloudDrift: 42, cloudScale: 1.3, stormCloud: '#364754', stormAlpha: 0.95, dark: 'rgba(8,22,34,.22)', rain: { n: 170, speed: 1520, len: 38, alpha: 0.5, wind: -0.78, width: 1.9 }, splash: 1, wind: 1, leaves: 1, debris: 1 }
 ];
 const WEATHER_IDS = WEATHERS.map(w => w.id);
@@ -705,11 +705,14 @@ function hsrReset() {
 if (!WEATHER_MAP[store.weather]) store.weather = 'sunny';
 let weatherId = store.weather;
 let weather = WEATHER_MAP[weatherId];
-/* 局内天气随机变化：每种天气至少保持 20 秒（随机 20–38 秒），不连续重复同一种 */
-const WEATHER_HOLD_MIN = 20, WEATHER_HOLD_MAX = 38;
+/* 局内天气随机变化：每种天气至少保持约 30 秒（随机 30–44 秒），不连续重复同一种；
+   切换时用 5.5 秒平滑过渡（天空 / 云 / 雨 / 雾 / 风 / 积水 / 倍率 / 拖速都按比例渐变，不再瞬变） */
+const WEATHER_HOLD_MIN = 30, WEATHER_HOLD_MAX = 44;
+const WEATHER_FADE = 5.5;
 let weatherHold = rand(WEATHER_HOLD_MIN, WEATHER_HOLD_MAX);
 let weatherLocked = false, weatherChanges = 0;
 let weatherNotice = { text: '', t: 0 };
+let weatherFrom = null, weatherTo = null, weatherCur = null, weatherMix = 1, weatherThunder = false;
 const stormFx = { flash: 0, bolt: 0, seed: 1, nextBolt: 2.4 };
 
 /* 连击 / 擦身 / 通勤分 / 天气倍率 / 通勤高峰事件 / 缓冲与减速 */
@@ -729,8 +732,11 @@ function gradeOf(sc) { return sc >= 3000 ? 'S' : sc >= 1600 ? 'A' : sc >= 700 ? 
 function fmtMult(m) { return '×' + (m || 1).toFixed(2); }
 /* 暴雨积水：路面被水淹没，前进有阻力（速度 ×0.88）；「突降暴雨」事件期间同样生效 */
 const STORM_DRAG = 0.88;
-function floodedNow() { return weather.id === 'storm' || (eventId === 'rain' && state === 'playing'); }
-function dragFactor() { return floodedNow() ? STORM_DRAG : 1; }
+/* 积水与拖速都用连续值：天气过渡期间暴雨的积水、×0.88 拖速随过渡比例渐变 */
+function floodedAmt() { return (eventId === 'rain' && state === 'playing') ? 1 : clamp(weather.wet || 0, 0, 1); }
+function floodedNow() { return floodedAmt() > 0.5; }
+function dragNow() { const d = weather.drag == null ? 1 : weather.drag; return (eventId === 'rain' && state === 'playing') ? Math.min(d, STORM_DRAG) : d; }
+function dragFactor() { return dragNow(); }
 
 
 /* 难度：5 档阶梯（米数阈值 + 每档至少 25 秒），顶端后进入「通勤高峰」事件循环 */
@@ -742,9 +748,9 @@ function curSpeed() {
   const t = TIERS[ride];
   const base = t.speed + Math.min(t.gain, meters * t.rate);
   let sp = base * (1 + timeBoost());
-  if (weather.wind) sp *= windFactor();
+  if (weather.wind) sp *= 1 + (windFactor() - 1) * clamp(weather.wind, 0, 1);
   if (eventId === 'sprint') sp *= 1.15;
-  if (floodedNow()) sp *= STORM_DRAG;
+  sp *= dragNow();
   if (smashSlow > 0) sp *= 0.86;
   return sp;
 }
@@ -1143,7 +1149,7 @@ function fillWorld() {
     else if (eventId === 'sprint') gapMul = 1.5;
     const rest = Math.max(150, sp * gapFactor() * gapMul) + rand(0, 60);
     // 台风天的迎面杂物优先占位（保持原有密度），其余槽位再按概率替换成移动路障
-    if (weather.debris && Math.random() < DEBRIS_CHANCE) {
+    if (weather.debris && Math.random() < DEBRIS_CHANCE * weather.debris) {
       const endX = spawnDebris(sp, nextSpawnX);
       nextSpawnX = endX + rest;
     } else if (hardObsChance() > 0 && Math.random() < hardObsChance()) {
@@ -1387,6 +1393,7 @@ function update(dt) {
   if (state === 'playing') {
     runTime += dt;
     if (weatherNotice.t > 0) weatherNotice.t = Math.max(0, weatherNotice.t - dt);
+    updateWeatherTransition(dt);
     if (!weatherLocked) {
       weatherHold -= dt;
       if (weatherHold <= 0) switchWeatherRandom();
@@ -2176,13 +2183,13 @@ function drawSky() {
   const cshift = scroll.cloud * (weather.cloudSpeed || 1) + time * (weather.cloudDrift || 0);
   const cscale = weather.cloudScale || 1;
   for (const c of cloudSeeds) drawCloud(mod(c.x - cshift, 760) - 160, c.y, c.s * cscale, c.a * ca, cloudCol);
-  if (weather.stormCloud) drawStormClouds(cshift);
+  if (weather.stormCloud && weather.stormAlpha > 0.01) drawStormClouds(cshift);
 }
 function weatherGroundY() { return state === 'menu' ? GROUND : GROUND - 240 * (1 - zoom) + camLift; }
 function updateWeatherFx(dt) {
   if (stormFx.flash > 0) stormFx.flash = Math.max(0, stormFx.flash - dt * 3.4);
   if (stormFx.bolt > 0) stormFx.bolt = Math.max(0, stormFx.bolt - dt);
-  const stormy = weather.lightning || (eventId === 'rain' && state === 'playing');
+  const stormy = (weather.lightning || 0) > 0.5 || (eventId === 'rain' && state === 'playing');
   if (stormy && state !== 'over') {
     stormFx.nextBolt -= dt;
     if (stormFx.nextBolt <= 0) triggerLightning();
@@ -2190,10 +2197,11 @@ function updateWeatherFx(dt) {
 }
 function triggerLightning() {
   const evRain = eventId === 'rain' && state === 'playing';
-  if (!weather.lightning && !evRain) return;
+  const lightOn = (weather.lightning || 0) > 0.5;
+  if (!lightOn && !evRain) return;
   stormFx.flash = 1; stormFx.bolt = 0.28;
   stormFx.seed = ((Math.random() * 0x7fffffff) | 0) || 1;
-  if (evRain && !weather.lightning) stormFx.nextBolt = rand(1.4, 3.0);
+  if (evRain && !lightOn) stormFx.nextBolt = rand(1.4, 3.0);
   else stormFx.nextBolt = rand(2.1, 5.0) / (weather.id === 'typhoon' ? 1.4 : 1);
   sfx('thunder');
 }
@@ -2224,7 +2232,7 @@ function drawFog() {
   }
 }
 function drawRain(gY, rn = weather.rain, splash = weather.splash) {
-  if (!rn) return;
+  if (!rn || rn.n < 1 || rn.alpha <= 0.01) return;
   const fall = 1 + (state === 'playing' ? runSpeed / 1300 : 0);
   const wx = rn.wind, xSpan = W + 420;
   for (let layer = 0; layer < 2; layer++) {
@@ -2266,7 +2274,7 @@ function drawRain(gY, rn = weather.rain, splash = weather.splash) {
   }
 }
 /* 暴雨积水：地面（屏幕空间）密集的雨点涟漪与溅起的水珠，叠在整片积水之上 */
-function drawFloodRipples(gY) {
+function drawFloodRipples(gY, amt = 1) {
   const z = state === 'menu' ? 1 : zoom;
   ctx.save();
   ctx.lineCap = 'round';
@@ -2276,22 +2284,25 @@ function drawFloodRipples(gY) {
     const x = mod(s.x * (W + 160) - time * (26 + s.d * 40) - s.y * 80 + i * 37, W + 160) - 80;
     const y = gY + (18 + s.y * 96) * z;
     const r = (4 + ph * 17) * (0.75 + s.s * 0.5) * z;
-    ctx.globalAlpha = (1 - ph) * 0.62;
+    ctx.globalAlpha = (1 - ph) * 0.62 * amt;
     ctx.strokeStyle = 'rgba(228,246,255,1)'; ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.34, 0, 0, TAU); ctx.stroke();
     if (ph > 0.18) {
-      ctx.globalAlpha = (1 - ph) * 0.34;
+      ctx.globalAlpha = (1 - ph) * 0.34 * amt;
       ctx.beginPath(); ctx.ellipse(x, y, r * 0.55, r * 0.19, 0, 0, TAU); ctx.stroke();
     }
     if (ph < 0.22) {
-      ctx.globalAlpha = (0.22 - ph) * 2.2;
+      ctx.globalAlpha = (0.22 - ph) * 2.2 * amt;
       ctx.beginPath(); ctx.moveTo(x, y - 1); ctx.lineTo(x, y - 4 - (0.22 - ph) * 26 * z); ctx.stroke();
     }
   }
   ctx.restore();
 }
 function drawTyphoonWind() {
+  const wAmt = clamp(weather.wind || 0, 0, 1);
+  if (wAmt <= 0.02) return;
   ctx.save();
+  ctx.globalAlpha = wAmt;
   ctx.lineCap = 'round';
   // 横掠的风线
   for (let i = 0; i < 12; i++) {
@@ -2347,17 +2358,20 @@ const EVENT_RAIN = { n: 150, speed: 1220, len: 30, alpha: 0.5, wind: -0.32, widt
 function drawWeatherOverlay() {
   const gY = weatherGroundY();
   const evRain = eventId === 'rain' && state === 'playing';
-  const stormy = weather.lightning || evRain;
+  const lightAmt = clamp(weather.lightning || 0, 0, 1);
+  const stormy = lightAmt > 0.5 || evRain;
   if (weather.dark) { ctx.fillStyle = weather.dark; ctx.fillRect(0, 0, W, H); }
   if (evRain) { ctx.fillStyle = 'rgba(8,20,34,.2)'; ctx.fillRect(0, 0, W, H); }
-  if (weather.fog) drawFog();
+  if (weather.fog > 0.01) drawFog();
   if (weather.rain) drawRain(gY);
   if (evRain) drawRain(gY, EVENT_RAIN, 1);
-  if (floodedNow() && (weather.rain || evRain)) drawFloodRipples(gY);
-  if (weather.wind) drawTyphoonWind();
+  const floodAmt = floodedAmt();
+  if (floodAmt > 0.01 && (weather.rain || evRain)) drawFloodRipples(gY, floodAmt);
+  if (weather.wind > 0.02) drawTyphoonWind();
   if (stormy && stormFx.bolt > 0) drawLightning();
   if (stormy && stormFx.flash > 0) {
-    ctx.fillStyle = `rgba(226,242,255,${(stormFx.flash * stormFx.flash * 0.46).toFixed(3)})`;
+    const flashK = Math.max(lightAmt, evRain ? 1 : 0);
+    ctx.fillStyle = `rgba(226,242,255,${(stormFx.flash * stormFx.flash * 0.46 * flashK).toFixed(3)})`;
     ctx.fillRect(0, 0, W, H);
   }
 }
@@ -2622,7 +2636,10 @@ function drawPuddle(x, y, rx, ry, seed, k) {
   ctx.restore();
 }
 function drawFloodStreet() {
-  if (!floodedNow()) return;
+  const amt = floodedAmt();
+  if (amt <= 0.004) return;
+  ctx.save();
+  ctx.globalAlpha = clamp(amt, 0, 1);
   const X0 = -120, X1 = W + 230;
   // 整条街被水淹没：从路沿到画面底部铺满一层水
   const deep = ctx.createLinearGradient(0, GROUND, 0, H + 160);
@@ -2672,6 +2689,7 @@ function drawFloodStreet() {
   const fg = ctx.createLinearGradient(0, H - 90, 0, H + 100);
   fg.addColorStop(0, 'rgba(8,38,66,0)'); fg.addColorStop(1, 'rgba(8,38,66,.55)');
   ctx.fillStyle = fg; ctx.fillRect(X0, H - 90, X1 - X0, 200);
+  ctx.restore();
 }
 function drawStreet() {
   const X0 = -80, X1 = W + 170;
@@ -5721,7 +5739,7 @@ function drawHUD() {
     ctx.fillStyle = '#9fdcff';
     ctx.beginPath(); ctx.moveTo(0, -8); ctx.bezierCurveTo(4.4, -2.6, 6, 0.4, 6, 2.2); ctx.arc(0, 2.2, 6, 0, Math.PI); ctx.bezierCurveTo(-6, 0.4, -4.4, -2.6, 0, -8); ctx.fill();
     ctx.restore();
-    text('积水拖速 ×' + STORM_DRAG.toFixed(2), W - 22, 643, 11, '#c9ebff', 'right', 800);
+    text('积水拖速 ×' + dragNow().toFixed(2), W - 22, 643, 11, '#c9ebff', 'right', 800);
   }
   // 天气随机变化提示
   if (weatherNotice.t > 0) {
@@ -5828,7 +5846,7 @@ function drawMenu() {
   }
 
   // 天气（按风险从低到高排列，倍率越高通勤分越高）
-  text(`起始天气 · 当前 ${fmtMult(weather.mult)}${weather.drag ? ` · 积水拖速 ×${weather.drag.toFixed(2)}` : ''} · 局内随机变化（每种至少 20 秒）`, W / 2, 291, 10.5, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
+  text(`起始天气 · 当前 ${fmtMult(weather.mult)}${weather.drag ? ` · 积水拖速 ×${weather.drag.toFixed(2)}` : ''} · 局内随机变化（每种至少 30 秒 · 切换约 5.5 秒渐变）`, W / 2, 291, 10.5, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
   for (const it of lay.weather) {
     const sel = it.id === weatherId;
     if (sel) {
@@ -5989,7 +6007,8 @@ function render() {
     const xl = viewWorldLeft() - 20, xr = viewWorldRight() + 40;
     for (const ob of obstacles) {
       const sx = ob.x - scrollX;
-      if (sx < xl - 90 || sx > xr) continue;
+      // 按「右边缘」裁剪：大巴 / 车龙很长，角色跳到一半时它的左边缘早已在屏外，按左边缘判断会把整只障碍藏掉
+      if (sx + ob.w < xl - 90 || sx > xr) continue;
       if (ob.smashed) continue;
       if (ob.type === 'bar') drawBarObstacle(ob, sx);
       else if (ob.type === 'cone') drawConeObstacle(ob, sx);
@@ -6173,21 +6192,96 @@ function selectChar(id) {
   store.char = id; persist(); sfx('select');
 }
 function cycleChar() { selectChar(store.char === 'boy' ? 'girl' : 'boy'); }
-function applyWeather(id, resetHold = true) {
+/* ---------- 天气切换过渡：把旧 / 新两种天气按比例混合出「当前生效」的天气 ---------- */
+function normWeather(def) {
+  const r = def.rain;
+  return {
+    id: def.id, name: def.name, mult: def.mult == null ? 1 : def.mult,
+    skyMix: def.skyMix || 0, skyTop: def.skyTop || null, skyBot: def.skyBot || null,
+    sun: def.sun || 0, sunTint: def.sunTint || null,
+    cloud: def.cloud || '#ffffff', cloudA: def.cloudA == null ? 1 : def.cloudA,
+    cloudSpeed: def.cloudSpeed || 1, cloudDrift: def.cloudDrift || 0, cloudScale: def.cloudScale || 1,
+    stormCloud: def.stormCloud || null, stormAlpha: def.stormAlpha || 0,
+    dark: def.dark || null, fog: def.fog || 0,
+    rain: { n: r ? r.n : 0, speed: r ? r.speed : 900, len: r ? r.len : 16, alpha: r ? r.alpha : 0, wind: r ? r.wind : -0.2, width: r ? r.width : 1.4 },
+    splash: def.splash || 0, lightning: def.lightning || 0,
+    wet: def.wet || 0, drag: def.drag == null ? 1 : def.drag,
+    wind: def.wind || 0, leaves: def.leaves || 0, debris: def.debris || 0
+  };
+}
+function parseColor4(s) {
+  if (!s) return null;
+  const m = /^rgba?\(([^)]+)\)$/.exec(String(s).trim());
+  if (m) { const p = m[1].split(',').map(Number); return { r: p[0] || 0, g: p[1] || 0, b: p[2] || 0, a: p.length > 3 ? p[3] : 1 }; }
+  if (s[0] === '#') { const h = s.length === 4 ? s[1] + s[1] + s[2] + s[2] + s[3] + s[3] : s.slice(1, 7); return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: 1 }; }
+  return null;
+}
+function mixColor4(c1, c2, t) {
+  const p1 = parseColor4(c1), p2 = parseColor4(c2);
+  if (!p1 && !p2) return null;
+  const A = p1 || { r: p2.r, g: p2.g, b: p2.b, a: 0 }, B = p2 || { r: p1.r, g: p1.g, b: p1.b, a: 0 };
+  const mx = (x, y) => x + (y - x) * t;
+  return `rgba(${Math.round(mx(A.r, B.r))},${Math.round(mx(A.g, B.g))},${Math.round(mx(A.b, B.b))},${mx(A.a, B.a).toFixed(3)})`;
+}
+function blendWeather(a, b, t) {
+  const L = (x, y) => x + (y - x) * t;
+  // 颜色：两端都有就按比例混；只有一端有就沿用（淡入淡出由 skyMix / stormAlpha / dark 的 alpha 控制）
+  const col = (x, y) => (x && y) ? mixHex(x, y, t) : (x || y || null);
+  return {
+    id: b.id, name: b.name, mult: L(a.mult, b.mult),
+    skyMix: L(a.skyMix, b.skyMix), skyTop: col(a.skyTop, b.skyTop), skyBot: col(a.skyBot, b.skyBot),
+    sun: L(a.sun, b.sun), sunTint: col(a.sunTint, b.sunTint),
+    cloud: mixHex(a.cloud, b.cloud), cloudA: L(a.cloudA, b.cloudA),
+    cloudSpeed: L(a.cloudSpeed, b.cloudSpeed), cloudDrift: L(a.cloudDrift, b.cloudDrift), cloudScale: L(a.cloudScale, b.cloudScale),
+    stormCloud: col(a.stormCloud, b.stormCloud), stormAlpha: L(a.stormAlpha, b.stormAlpha),
+    dark: mixColor4(a.dark, b.dark, t), fog: L(a.fog, b.fog),
+    rain: { n: L(a.rain.n, b.rain.n), speed: L(a.rain.speed, b.rain.speed), len: L(a.rain.len, b.rain.len), alpha: L(a.rain.alpha, b.rain.alpha), wind: L(a.rain.wind, b.rain.wind), width: L(a.rain.width, b.rain.width) },
+    splash: L(a.splash, b.splash), lightning: L(a.lightning, b.lightning),
+    wet: L(a.wet, b.wet), drag: L(a.drag, b.drag),
+    wind: L(a.wind, b.wind), leaves: L(a.leaves, b.leaves), debris: L(a.debris, b.debris)
+  };
+}
+/* 每帧推进过渡（只在 playing 的 update 里调用，暂停 / 结算 / 菜单自动冻结） */
+function updateWeatherTransition(dt) {
+  if (!weatherFrom || !weatherTo) return;
+  weatherMix = Math.min(1, weatherMix + dt / WEATHER_FADE);
+  if (weatherMix >= 1) {
+    weather = WEATHER_MAP[weatherTo.id] || weatherTo;
+    weatherFrom = null; weatherTo = null; weatherCur = null; weatherMix = 1;
+    return;
+  }
+  const t = weatherMix * weatherMix * (3 - 2 * weatherMix);
+  weatherCur = blendWeather(weatherFrom, weatherTo, t);
+  weather = weatherCur;
+  if (weatherThunder && weatherMix >= 0.45) { weatherThunder = false; sfx('thunder'); }
+}
+function applyWeather(id, resetHold = true, fade = 0) {
   const def = WEATHER_MAP[id]; if (!def) return false;
-  weatherId = id; weather = def;
-  stormFx.flash = 0; stormFx.bolt = 0; stormFx.nextBolt = rand(1.8, 3.2);
+  const prevId = weatherId;
+  weatherId = id;
+  if (fade > 0 && state === 'playing' && prevId !== id) {
+    // 从「当前实际显示的天气」渐变到新天气；上一段过渡没走完时以混合中的当前状态为起点，画面不会跳
+    const from = (weatherFrom && weatherCur) ? weatherCur : normWeather(WEATHER_MAP[prevId] || weather);
+    weatherFrom = from; weatherTo = normWeather(def);
+    weatherMix = 0; weatherCur = blendWeather(weatherFrom, weatherTo, 0);
+    weather = weatherCur;
+  } else {
+    weather = def; weatherFrom = null; weatherTo = null; weatherCur = null; weatherMix = 1; weatherThunder = false;
+    stormFx.flash = 0; stormFx.bolt = 0; stormFx.nextBolt = rand(1.8, 3.2);
+  }
   if (resetHold) weatherHold = rand(WEATHER_HOLD_MIN, WEATHER_HOLD_MAX);
   return true;
 }
-/* 局内随机换天气：不重复当前天气，每种新天气至少保持 20 秒（20–38 秒） */
+/* 局内随机换天气：不重复当前天气，每种新天气至少保持约 30 秒（30–44 秒），并用 5.5 秒渐变过去 */
 function switchWeatherRandom() {
   const pool = WEATHER_IDS.filter(id => id !== weatherId);
   const id = pool[(Math.random() * pool.length) | 0];
-  applyWeather(id, true);
+  const def = WEATHER_MAP[id];
+  applyWeather(id, true, WEATHER_FADE);
   weatherChanges++;
-  weatherNotice = { text: `天气变化 · ${weather.name} ×${weather.mult.toFixed(2)}`, t: 2.6 };
-  sfx(id === 'storm' || id === 'typhoon' ? 'thunder' : 'select');
+  weatherNotice = { text: `天气变化 · ${def.name} ×${def.mult.toFixed(2)}`, t: 2.6 };
+  weatherThunder = id === 'storm' || id === 'typhoon';
+  sfx('select');
   return id;
 }
 function selectWeather(id) {
@@ -6404,9 +6498,13 @@ window.__game = {
   get runGrade() { return runGrade; },
   get weatherMult() { return weatherMult(); },
   get event() { return { id: eventId, name: eventName, start: +eventStartMeters.toFixed(1), until: +eventUntilMeters.toFixed(1), remaining: eventId ? +(eventUntilMeters - meters).toFixed(1) : 0, nextAt: +nextEventMeters.toFixed(1) }; },
-  get gust() { return weather.wind ? +windFactor().toFixed(4) : 1; },
+  get gust() { return (weather.wind || 0) > 0.05 ? +windFactor().toFixed(4) : 1; },
   get flooded() { return floodedNow(); },
-  get dragFactor() { return dragFactor(); },
+  get floodedAmt() { return +floodedAmt().toFixed(3); },
+  get dragFactor() { return +dragNow().toFixed(4); },
+  get weatherMix() { return +weatherMix.toFixed(3); },
+  get weatherTransition() { return (weatherFrom && weatherTo) ? { from: weatherFrom.id, to: weatherTo.id, mix: +weatherMix.toFixed(3), dur: WEATHER_FADE } : null; },
+  get weatherFx() { const w = weather; return { id: w.id, mult: +(+w.mult).toFixed(4), drag: +(w.drag == null ? 1 : w.drag).toFixed(4), wet: +(w.wet || 0).toFixed(3), rainN: +(w.rain ? w.rain.n : 0).toFixed(1), rainAlpha: +(w.rain ? w.rain.alpha : 0).toFixed(3), fog: +(w.fog || 0).toFixed(3), wind: +(w.wind || 0).toFixed(3), lightning: +(w.lightning || 0).toFixed(3), debris: +(w.debris || 0).toFixed(3), stormAlpha: +(w.stormAlpha || 0).toFixed(3), skyMix: +(w.skyMix || 0).toFixed(3), cloudA: +(w.cloudA == null ? 1 : w.cloudA).toFixed(3), sun: +(w.sun || 0).toFixed(3) }; },
   get waterParticles() { return particles.filter(p => p.water).length; },
   get jumpBuffer() { return +jumpBuf.toFixed(3); },
   get userPaused() { return userPaused; },
@@ -6434,7 +6532,7 @@ window.__game = {
     dropPending = false; dropT = 1e9;
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
-  get debrisOn() { return !!weather.debris; },
+  get debrisOn() { return (weather.debris || 0) > 0.5; },
   get movers() { return obstacles.filter(o => o.type === 'mover').map(o => ({ x: +(o.x - scrollX).toFixed(1), mk: o.mk, dir: o.dir, vx: +o.vx.toFixed(1), passed: o.passed, w: o.w })); },
   get moverChance() { return +moverChance().toFixed(3); },
   get hardChance() { return +hardObsChance().toFixed(3); },
