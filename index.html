@@ -5497,9 +5497,9 @@ function drawCarMover(ob, sx) {
   ctx.translate(0, bob * 0.4);
   const spin = time * 12;
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  // 前照灯光束（朝行驶方向，迎面时提醒玩家）
-  if (dir < 0) {
-    ctx.fillStyle = 'rgba(255,246,190,.15)';
+  // 前照灯光束（朝行驶方向，迎面时提醒玩家；只有天色暗才打开，亮度随 lamp 渐变）
+  if (dir < 0 && L > 0.01) {
+    ctx.fillStyle = `rgba(255,246,190,${(0.15 * L).toFixed(3)})`;
     ctx.beginPath(); ctx.moveTo(39, -24); ctx.lineTo(84, -42); ctx.lineTo(84, -6); ctx.closePath(); ctx.fill();
   }
   // 车身下半
