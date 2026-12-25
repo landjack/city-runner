@@ -4807,8 +4807,13 @@ function sideSkateHero(feetX, feetY, pose, phase, charId, outfit, spin = 0) {
 }
 
 /* ---------- 游戏接入：主角 / 头像 / 座驾骑手 ---------- */
+/* 滑板造型整体缩放：以脚底（轮底）为锚点缩小，视觉变小但落地点不变；碰撞盒不随之变化 */
+const SKATER_SCALE = 0.86;
 function drawWalker(feetX, feetY, mode, phase, charId, outfit, spin = 0) {
+  ctx.save();
+  ctx.translate(feetX, feetY); ctx.scale(SKATER_SCALE, SKATER_SCALE); ctx.translate(-feetX, -feetY);
   sideSkateHero(feetX, feetY, mode === 'slide' ? 'slide' : mode === 'air' ? 'air' : mode === 'dead' ? 'dead' : 'ride', phase, charId, outfit, spin);
+  ctx.restore();
 }
 function drawSkateHero(feetX, feetY, pose, phase, charId, outfit, spin = 0) { drawWalker(feetX, feetY, pose, phase, charId, outfit, spin); }
 /* 头像（菜单角色按钮 / 造型按钮）：用侧脸角色头部，按可见轮廓居中到 (hx, hy) */
@@ -6615,7 +6620,7 @@ function render() {
       ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(PX - 10, fy - 18, 54, 0, TAU); ctx.fill();
       ctx.restore();
       // 背包本体（贴在角色背后）
-      drawJetpackIcon(PX - 22, fy - 46 + Math.sin(time * 6) * 1.2, 0.8, -0.32);
+      drawJetpackIcon(PX - 19, fy - 40 + Math.sin(time * 6) * 1.2, 0.8, -0.32);
       // 喷口尾焰：向下后方甩出的火舌
       const fl = 0.78 + 0.22 * Math.sin(time * 24);
       ctx.save(); ctx.translate(PX - 24, fy - 33); ctx.rotate(0.42);
@@ -7062,6 +7067,7 @@ window.__game = {
   get userPaused() { return userPaused; },
   get hitInvValue() { return hitInv; },
   get landGuardSpec() { return { hold: LAND_GUARD_HOLD }; },
+  get skaterSpec() { return { scale: SKATER_SCALE }; },
   get landGuard() { return { air: airGuard, hold: +landGuard.toFixed(3), saves: guardSaves, guarded: landGuarded() }; },
   get bestScore() { return (store.bestScore || {})[cityId] || 0; },
   get bestWeather() { return (store.bestWeather || {})[weatherId] || 0; },
