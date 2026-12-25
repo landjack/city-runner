@@ -43,7 +43,7 @@
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="game" width="432" height="768" aria-label="上班快跑：踩着滑板出发，点按跳跃、可二段跳，按住压低滑板钻过招牌；当局金币超过 50 后高空会出现可兑换的自行车、摩托车、汽车道具（需二段跳够到，吃到自动扣金币），撞到障碍只会撞掉座驾、滑板继续滑；可选晴天、大雾、暴雨、小雨、台风；带原创合成动感电子背景音乐"></canvas></div>
+<div id="stage"><canvas id="game" width="432" height="768" aria-label="上班快跑：踩着滑板出发，点按跳跃、可二段跳，按住压低滑板钻过招牌；当局金币超过 25 后高空会出现可兑换的自行车、摩托车、汽车道具（需二段跳够到，吃到自动扣金币，吃完落地有短暂落地保护），撞到障碍只会撞掉座驾、滑板继续滑；可选晴天、大雾、暴雨、小雨、台风；带原创合成动感电子背景音乐"></canvas></div>
 <script>
 (() => {
 'use strict';
@@ -823,6 +823,21 @@ let hitInv = 0, wrecks = [], bails = 0, lastBail = 0; // 撞掉座驾后的短�
 /* 金币经济：结算复活（100 金币，每局 1 次）/ 防撞护盾 */
 const REVIVE_COST = 100, REVIVE_INV = 2.5;
 let runSpent = 0, reviveUsed = false, diedRide = 0;
+/* 高空拾取后的落地保护（吸铁石 / 兑换座驾 / 弹射背包到期）：
+   二段跳吃到这些高空道具后角色要落回地面，若正下方刚好有路障 / NPC 就会砸上去。
+   从吃到道具那一刻（airGuard）起直到落地后 LAND_GUARD_HOLD 秒（landGuard）内，撞到的障碍不再
+   撞飞座驾或结束本局，而是「护盾穿透」：把那只障碍标记为 ghosted（不再碰撞、不计连击 / 擦身），
+   并给一圈青色护盾光环提示，彻底杜绝落地砸障碍。 */
+const LAND_GUARD_HOLD = 0.4;
+let airGuard = false, landGuard = 0, guardSaves = 0;
+function armLandGuard() { airGuard = true; landGuard = 0; }
+function landGuarded() { return jetT <= 0 && (airGuard || landGuard > 0); }
+function ghostObstacle(ob) {
+  if (ob.ghosted) return;
+  ob.ghosted = true; ob.phased = true; guardSaves++;
+  burst(PX, bird.y - 24, 8, ['#9fe8ff', '#ffffff', '#d9f4ff'], 170, 3);
+  sfx('near');
+}
 /* 吸铁石道具：随机出现在高空（需二段跳才够得着），吃到后 10 秒自动吸附附近金币 */
 const MAGNET_DUR = 10, MAGNET_RANGE = 300, MAGNET_PULL = 980, MAGNET_GRAB = 44, MAGNET_H = 252;
 let magnetT = 0;
@@ -1392,6 +1407,7 @@ function resetRun() {
   runSpent = 0; reviveUsed = false; diedRide = 0;
   ride = 0; crashedRide = 0; maxRide = 0; zoom = 1; zoomTarget = 1; camLift = 0; runSpeed = TIERS[0].speed;
   runTime = 0; diffStage = 0; hitInv = 0; wrecks = []; bails = 0; lastBail = 0;
+  airGuard = false; landGuard = 0; guardSaves = 0;
   combo = 0; comboBest = 0; comboShownMult = 1; nearMiss = 0; smashCount = 0; score = 0; smashSlow = 0; jumpBuf = 0;
   runGrade = 'C'; newBestScore = false; clearEvent();
   bird.y = GROUND; bird.vy = 0; bird.jumps = 0; bird.rot = 0; bird.dead = false;
@@ -1435,6 +1451,7 @@ function goMenu() {
   reviveUsed = false;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; camLift = 0; hitInv = 0; wrecks = [];
+  airGuard = false; landGuard = 0;
   eventId = ''; eventName = ''; userPaused = false; jumpBuf = 0; smashSlow = 0;
   hsrReset();
   planeReset();
@@ -1490,6 +1507,7 @@ function die(reason) {
   if ((magnetT > 0 || jetT > 0) && !dropPending && dropT <= 0) dropT = rand(DROP_MISS[0], DROP_MISS[1]);
   magnetT = 0; jetT = 0; clearSkyCoins(); vehOffer = null;
   diedRide = ride; crashedRide = ride; ride = 0; hitInv = 0;
+  airGuard = false; landGuard = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   jumpBuf = 0; smashSlow = 0; userPaused = false;
   shake = 16; sfx('crash');
@@ -1523,6 +1541,7 @@ function tryRevive() {
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   combo = 0; comboShownMult = 1; smashSlow = 0; userPaused = false;
   hitInv = REVIVE_INV;
+  airGuard = false; landGuard = 0;
   persist();
   sfx('revive');
   burst(PX + 4, bird.y - 30, 24, ['#ffd23f', '#fff7e6', '#8fe3ff'], 230, 4.2);
@@ -1544,7 +1563,7 @@ function hitbox() {
 function findHit() {
   const hb = hitbox();
   for (const ob of obstacles) {
-    if (ob.passed || ob.smashed) continue;
+    if (ob.passed || ob.smashed || ob.ghosted) continue;
     const r = obRect(ob);
     if (r.x > hb.x + hb.w + 40 || r.x + r.w < hb.x - 40) continue;
     if (overlap(hb.x, hb.y, hb.w, hb.h, r.x, r.y, r.w, r.h)) return ob;
@@ -1616,9 +1635,10 @@ function update(dt) {
     if (jetT > 0) {
       jetT = Math.max(0, jetT - dt);
       if (jetT === 0) {
-        // 弹射背包到期：收起空中金币，落回地面途中给短暂保护
+        // 弹射背包到期：收起空中金币，落回地面途中 + 落地后都给落地保护
         sfx('jetOff');
         hitInv = Math.max(hitInv, 1.25);
+        armLandGuard();
         clearSkyCoins();
         armDropCooldown();
       }
@@ -1725,6 +1745,11 @@ function update(dt) {
         else burst(PX - 10, GROUND - 4, 5, ['rgba(255,255,255,.75)'], 70, 2.4);
       }
     }
+    // 落地保护计时：从高空道具下来一落地就进入 LAND_GUARD_HOLD 秒的收尾保护，之后解除
+    if (jetT <= 0) {
+      if (airGuard && bird.y >= GROUND - 0.5) { airGuard = false; landGuard = Math.max(landGuard, LAND_GUARD_HOLD); }
+      else if (landGuard > 0) landGuard = Math.max(0, landGuard - dt);
+    }
 
     // 生成与回收
     fillWorld();
@@ -1806,6 +1831,7 @@ function update(dt) {
         } else {
           const dur = MAGNET_DUR;
           magnetT = dur;
+          armLandGuard();   // 吃完要落回地面：落地保护，落地时不会刚好砸到路障 / NPC
           sfx('magnet');
           burst(PX + 4, bird.y - 30, 18, ['#8fe3ff', '#ffffff', '#c9f2ff'], 230, 4);
           popText('吸铁石！', PX + 112, bird.y - 152, '#9fe8ff', 24);
@@ -1820,6 +1846,7 @@ function update(dt) {
       runTokens -= o.price;                         // 以当局金币兑换：吃到自动扣掉对应金币数
       vehT = rand(VEH_CD[0], VEH_CD[1]);
       ride = o.tier; maxRide = Math.max(maxRide, ride);
+      armLandGuard();                               // 吃完要落回地面：落地保护，刚买的车不会一落地就被撞掉
       zoomTarget = TIERS[ride].zoom;
       sfx('mount');
       const sx = o.x - scrollX, sy = o.y;
@@ -1867,6 +1894,7 @@ function update(dt) {
       const hit = jetT > 0 ? null : findHit();
       if (hit) {
         if (hit.type === 'cone' && ride >= 2) smashCone(hit);
+        else if (landGuarded()) ghostObstacle(hit);      // 落地保护：护盾穿透，不撞飞座驾、不结束本局
         else if (hitInv <= 0) {
           if (ride > 0) bailRide(); else die('crash');
         }
@@ -5120,9 +5148,7 @@ function drawVehOffer(offer, sx) {
   ctx.save(); ctx.translate(sx, cy); ctx.scale(1.32, 1.32);
   drawRideIcon(tier, 0, 0, charId, outfit);
   ctx.restore();
-  // 提示：要二段跳
-  text('二段跳', sx, cy + 37, 10, '#fff6dc', 'center', 800, 'rgba(48,26,8,.7)', 2.6);
-  // 右侧价签：-25金币 / -50金币 / -100金币
+  // 交通工具不标注「二段跳」：只保留右侧价签（-25金币 / -50金币 / -100金币）
   const label = offer.label || vehLabel(tier);
   ctx.font = `900 12.5px ${FONT}`;
   const tw = ctx.measureText(label).width;
@@ -5915,7 +5941,7 @@ function drawMagnetIcon(x, y, s, rot = 0) {
   }
   ctx.restore();
 }
-/* 空中的吸铁石道具：光晕 + 旋转磁力环 + 闪烁星 + 磁铁本体（标注「二段跳」） */
+/* 空中的吸铁石道具：光晕 + 旋转磁力环 + 闪烁星 + 磁铁本体（下方标注名称「吸铁石」） */
 /* 空投落点预告：道具正下方路面上的淡色脉冲圈 + 垂线，提前 1–2 秒告诉玩家该在哪起跳 */
 function drawDropMarker(sx, kind, ph) {
   const jet = kind === 'jet';
@@ -5962,8 +5988,8 @@ function drawMagnetPickup(sx, y, ph) {
   }
   // 磁铁本体
   ctx.save(); ctx.translate(sx, cy); ctx.rotate(-0.2 + Math.sin(time * 2.2 + ph) * 0.1); drawMagnetIcon(0, 2, 1.12, 0); ctx.restore();
-  // 提示：必须二段跳
-  text('二段跳', sx, cy + 34, 10, '#d9f4ff', 'center', 800, 'rgba(8,34,48,.7)', 2.6);
+  // 提示：标注道具名称（不再标「二段跳」）
+  text('吸铁石', sx, cy + 34, 10, '#d9f4ff', 'center', 800, 'rgba(8,34,48,.7)', 2.6);
 }
 /* 弹射背包图标：双气罐 + 主罐 + 腰线 + 喷口 + 尾焰（道具 / HUD / 角色背包通用） */
 function drawJetpackIcon(x, y, s, rot = 0) {
@@ -5999,7 +6025,7 @@ function drawJetpackIcon(x, y, s, rot = 0) {
   ctx.beginPath(); ctx.moveTo(-2.2, 13.8); ctx.quadraticCurveTo(-0.8, 16.2 + 2.2 * f, 0, 17.4 + 3 * f); ctx.quadraticCurveTo(0.8, 16.2 + 2.2 * f, 2.2, 13.8); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
-/* 空中的弹射背包道具：暖色光晕 + 旋转虚线环 + 闪烁星 + 背包本体（标注「二段跳」） */
+/* 空中的弹射背包道具：暖色光晕 + 旋转虚线环 + 闪烁星 + 背包本体（下方标注名称「弹射背包」） */
 function drawJetpackPickup(sx, y, ph) {
   const cy = y + Math.sin(time * 2.6 + ph) * 3.5;
   const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 48);
@@ -6015,7 +6041,8 @@ function drawJetpackPickup(sx, y, ph) {
     drawSparkle(sx + Math.cos(a) * 32, cy + Math.sin(a) * 12, 3.2 * sp + 1, '#fff1d0');
   }
   ctx.save(); ctx.translate(sx, cy - 3); ctx.rotate(0.16 + Math.sin(time * 2.2 + ph) * 0.1); drawJetpackIcon(0, 0, 1.02, 0); ctx.restore();
-  text('二段跳', sx, cy + 36, 10, '#fff1d6', 'center', 800, 'rgba(48,24,8,.7)', 2.6);
+  // 提示：标注道具名称（不再标「二段跳」）
+  text('弹射背包', sx, cy + 36, 10, '#fff1d6', 'center', 800, 'rgba(48,24,8,.7)', 2.6);
 }
 function drawCoin(x, y, ph, mag = 0) {
   const yy = y + Math.sin(ph) * 3;
@@ -6550,7 +6577,9 @@ function render() {
       ctx.restore();
     }
     const invShield = hitInv > 0 && state === 'playing';
+    const landShield = !invShield && state === 'playing' && jetT <= 0 && (airGuard || landGuard > 0);
     if (invShield) ctx.globalAlpha = 0.58;
+    else if (landShield) ctx.globalAlpha = 0.82;
     drawHeroUnit(PX, bird.y, mode, time * (10 + runSpeed / 60), scrollX / 12);
     if (invShield) {
       ctx.globalAlpha = 1;
@@ -6564,6 +6593,18 @@ function render() {
       ctx.beginPath(); ctx.arc(PX, cy, 36, 0, TAU); ctx.stroke();
       ctx.restore();
       text('无敌', PX, cy - 48, 11.5, '#ffe16a', 'center', 900, 'rgba(12,48,58,.8)', 3);
+    } else if (landShield) {
+      ctx.globalAlpha = 1;
+      // 落地保护：青色护盾光环（落地途中撞到的障碍只穿透，不撞飞座驾 / 不结束本局）
+      const cy = bird.y - 30 + Math.sin(time * 5) * 2;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(126,220,255,.36)'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(PX, cy, 36, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(214,246,255,.92)'; ctx.lineWidth = 2.4;
+      ctx.setLineDash([7, 6]); ctx.lineDashOffset = time * 40;
+      ctx.beginPath(); ctx.arc(PX, cy, 36, 0, TAU); ctx.stroke();
+      ctx.restore();
+      text('落地保护', PX, cy - 48, 11, '#bfeeff', 'center', 900, 'rgba(12,48,58,.8)', 3);
     }
     // 弹射背包生效：背包贴背 + 喷口尾焰 + 暖色光晕
     if (state === 'playing' && jetT > 0) {
@@ -6894,7 +6935,7 @@ window.__game = {
   debugSetCoins(n) { store.tokens = Math.max(0, Math.round(+n || 0)); persist(); return store.tokens; },
   get cityId() { return cityId; },
   get bird() { return { y: bird.y, vy: bird.vy, jumps: jumpsUsed, sliding }; },
-  get obstacles() { return obstacles.map(o => ({ id: o.id, x: o.x, y: o.y, air: !!o.air, dk: o.dk, type: o.type, mk: o.mk || '', dir: o.dir || 0, w: o.w, passed: o.passed, smashed: !!o.smashed, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
+  get obstacles() { return obstacles.map(o => ({ id: o.id, x: o.x, y: o.y, air: !!o.air, dk: o.dk, type: o.type, mk: o.mk || '', dir: o.dir || 0, w: o.w, passed: o.passed, smashed: !!o.smashed, phased: !!o.phased, ghosted: !!o.ghosted, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
   get tokensLeft() { return tokens.filter(t => !t.got).length; },
   get tokensPos() { return tokens.filter(t => !t.got).map(t => ({ x: +(t.x - scrollX).toFixed(1), y: +t.y.toFixed(1), mag: +(t.mag || 0).toFixed(2) })); },
   get powerups() { return powerups.map(p => ({ x: +(p.x - scrollX).toFixed(1), y: +p.y.toFixed(1), kind: p.kind, got: p.got })); },
@@ -7020,6 +7061,8 @@ window.__game = {
   get jumpBuffer() { return +jumpBuf.toFixed(3); },
   get userPaused() { return userPaused; },
   get hitInvValue() { return hitInv; },
+  get landGuardSpec() { return { hold: LAND_GUARD_HOLD }; },
+  get landGuard() { return { air: airGuard, hold: +landGuard.toFixed(3), saves: guardSaves, guarded: landGuarded() }; },
   get bestScore() { return (store.bestScore || {})[cityId] || 0; },
   get bestWeather() { return (store.bestWeather || {})[weatherId] || 0; },
   get bestAll() { return store.bestAll || 0; },
@@ -7042,6 +7085,7 @@ window.__game = {
     nextSpawnX = scrollX + 6000;
     dropPending = false; dropT = 1e9;
     vehOffer = null;                 // 兑换座驾空中的那件清掉；计时不动（清场后通常也没金币，不会凭空冒出）
+    airGuard = false; landGuard = 0;
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
   get debrisOn() { return (weather.debris || 0) > 0.5; },
