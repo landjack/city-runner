@@ -43,7 +43,7 @@
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="game" width="432" height="768" aria-label="上班快跑：踩着滑板出发，点按跳跃、可二段跳，按住压低滑板钻过招牌；路上吃到自行车、摩托车、汽车就能坐上去并加速，撞到障碍只会撞掉座驾、滑板继续滑；可选晴天、大雾、暴雨、小雨、台风；带原创合成动感电子背景音乐"></canvas></div>
+<div id="stage"><canvas id="game" width="432" height="768" aria-label="上班快跑：踩着滑板出发，点按跳跃、可二段跳，按住压低滑板钻过招牌；当局金币超过 50 后高空会出现可兑换的自行车、摩托车、汽车道具（需二段跳够到，吃到自动扣金币），撞到障碍只会撞掉座驾、滑板继续滑；可选晴天、大雾、暴雨、小雨、台风；带原创合成动感电子背景音乐"></canvas></div>
 <script>
 (() => {
 'use strict';
@@ -810,7 +810,7 @@ const TIERS = [
 const CHAR_NAMES = { boy: '男孩', girl: '女孩' };
 let state = 'menu';        // menu | playing | over
 let scrollX = 0, meters = 0, lastMilestone = 0;
-let obstacles = [], tokens = [], vehicles = [], powerups = [], particles = [], floaters = [];
+let obstacles = [], tokens = [], powerups = [], particles = [], floaters = [];
 let nextSpawnX = 610;
 let bird = { y: GROUND, vy: 0, jumps: 0, rot: 0, dead: false }; // 人物物理状态（沿用 bird 命名）
 let ride = 0, crashedRide = 0, maxRide = 0;
@@ -820,7 +820,6 @@ const CAM_FOCUS_Y = 420, CAM_FOLLOW_EASE = 4.6;
 let camLift = 0;
 let runTime = 0, diffStage = 0;              // 本局用时与难度阶段
 let hitInv = 0, wrecks = [], bails = 0, lastBail = 0; // 撞掉座驾后的短暂无敌 / 被撞飞的座驾
-let nextVehicleX = 900, vPlan = [1, 2, 3];
 /* 金币经济：结算复活（100 金币，每局 1 次）/ 防撞护盾 */
 const REVIVE_COST = 100, REVIVE_INV = 2.5;
 let runSpent = 0, reviveUsed = false, diedRide = 0;
@@ -837,6 +836,34 @@ let jetT = 0, jetLane = 1, skyNextX = 0, skyAuto = true;
    任何高空增益生效期间暂停投放；漏吃滑出屏幕的 3–6 秒后原类型重投。 */
 const DROP_FIRST = [9, 11], DROP_CD = [8, 12], DROP_MISS = [3, 6], DROP_LEAD = 1.6, DROP_AHEAD = [40, 120];
 let dropKind = 'magnet', dropT = 0, dropPending = false;
+/* 高空座驾兑换：自行车 / 摩托车 / 汽车 不再随机摆在路上，改为在天空「以当局金币兑换」。
+   只有当局金币（runTokens）超过 50 且还有买得起的更高档座驾时才会出现；高度 / 拾取半径与吸铁石、
+   弹射背包一致（GROUND − 252，要二段跳才够得着）；价格 自行车 50 / 摩托车 100 / 汽车 150，
+   道具旁标出「-50金币」等价格，吃到自动从当局金币里扣掉对应金币数并换上该座驾。 */
+const VEH_H = 252, VEH_GRAB = 44, VEH_MIN_COINS = 50;
+const VEH_PRICE = [0, 50, 100, 150];
+const VEH_FIRST = [2.5, 4], VEH_CD = [8, 12], VEH_MISS_CD = [3, 5], VEH_AHEAD = [40, 120];
+let vehOffer = null, vehT = 0, vehRuns = 0;
+function vehPrice(tier) { return VEH_PRICE[clamp(tier | 0, 0, 3)] || 0; }
+function vehLabel(tier) { return '-' + vehPrice(tier) + '金币'; }
+/* 当前可兑换的最高档座驾：必须比手上座驾更高，且当局金币「超过 50」并付得起 */
+function vehPickTier() {
+  if (runTokens <= VEH_MIN_COINS) return 0;
+  for (let t = 3; t >= 1; t--) if (t > ride && runTokens >= VEH_PRICE[t]) return t;
+  return 0;
+}
+/* 在视野右缘外放一辆高空兑换座驾（从右侧飘入，等角色二段跳来接） */
+function spawnVehOffer() {
+  const tier = vehPickTier();
+  if (!tier) return null;
+  vehOffer = {
+    tier, price: VEH_PRICE[tier], label: vehLabel(tier),
+    x: scrollX + viewWorldRight() + rand(VEH_AHEAD[0], VEH_AHEAD[1]),
+    y: GROUND - VEH_H, ph: Math.random() * TAU
+  };
+  vehRuns++;
+  return vehOffer;
+}
 let runSpeed = TIERS[0].speed, sliding = false, slideHeld = false, keySlide = false;
 const slideIds = new Set();
 let jumpsUsed = 0, dblCount = 0, runTokens = 0, runBonus = 0, missionDoneCount = 0;
@@ -902,7 +929,7 @@ let eventId = '', eventName = '', eventStartMeters = 0, eventUntilMeters = 0, ne
 let runGrade = 'C', newBestScore = false;
 const EVENTS = [
   { id: 'roadwork', name: '施工封路', desc: '连续路障 · 间距收紧', color: '#ff8a4c' },
-  { id: 'jam', name: '早高峰', desc: '人车混行 · 堵车长龙 · 座驾更密', color: '#ffd23f' },
+  { id: 'jam', name: '早高峰', desc: '人车混行 · 堵车长龙', color: '#ffd23f' },
   { id: 'rain', name: '突降暴雨', desc: '雷击干扰 · 视线变差', color: '#8fc7ff' },
   { id: 'sprint', name: '长直道冲刺', desc: '提速 15% · 金币翻倍', color: '#7bf0b0' }
 ];
@@ -1283,16 +1310,7 @@ function spawnPattern(x) {
   }
   return endX;
 }
-function spawnVehicle(x, want) {
-  // 投放的座驾最多比当前座驾高一级，避免错过单车就直接开汽车
-  const t = Math.min(want, ride + 1);
-  const vx = x + 36;
-  vehicles.push({ x: vx, y: GROUND - 50, tier: t, got: false, ph: Math.random() * TAU });
-  const after = Math.max(600, Math.max(curSpeed(), TIERS[t].speed) * 1.32);
-  if (eventId === 'jam') nextVehicleX = vx + Math.max(380, 760) + rand(-60, 100);
-  else nextVehicleX = vx + Math.max(620, 1700) + rand(-80, 160);
-  return vx + after;
-}
+/* 旧的路面随机座驾投放已移除：自行车 / 摩托车 / 汽车改为高空金币兑换道具（见 vehPickTier / spawnVehOffer） */
 /* ---------- 通勤高峰事件 ---------- */
 function nextEventDef() {
   if (!eventBag.length) {
@@ -1311,7 +1329,6 @@ function startEvent(def) {
   eventStartMeters = meters;
   eventUntilMeters = meters + rand(250, 300);
   if (e.id === 'rain') stormFx.nextBolt = rand(0.9, 1.8);
-  if (e.id === 'jam') nextVehicleX = Math.min(nextVehicleX, scrollX + 1000);
   popText('通勤高峰 · ' + e.name, PX + 120, GROUND - 270, e.color, 23);
   popText(e.desc, PX + 120, GROUND - 242, '#fffdf2', 13);
   sfx('event');
@@ -1322,13 +1339,8 @@ function clearEvent() { eventId = ''; eventName = ''; eventUntilMeters = 0; next
 function fillWorld() {
   let guard = 0;
   const reach = scrollX + viewWorldRight() + 300;
-  // 高空道具改由「空投」系统按 交替 / 冷却 规则投放（见 update 中的 drop 逻辑）
+  // 高空道具（吸铁石 / 弹射背包）与高空座驾兑换由各自系统投放（见 update 中的 drop / vehOffer 逻辑）
   while (nextSpawnX < reach && guard++ < 14) {
-    if (nextSpawnX >= nextVehicleX) {
-      const want = vPlan.length ? vPlan.shift() : 1 + ((Math.random() * 3) | 0);
-      nextSpawnX = spawnVehicle(nextSpawnX, want);
-      continue;
-    }
     const sp = curSpeed();
     let gapMul = 1;
     if (eventId === 'roadwork') gapMul = 0.88;
@@ -1367,10 +1379,11 @@ function resetRun() {
   scrollX = 0; meters = 0; lastMilestone = 0;
   hsrReset();
   planeReset();
-  obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
-  nextSpawnX = 610; nextVehicleX = 900; vPlan = [1, 2, 3];
+  obstacles = []; tokens = []; powerups = []; particles = []; floaters = [];
+  nextSpawnX = 610;
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
   dropKind = 'magnet'; dropT = rand(DROP_FIRST[0], DROP_FIRST[1]); dropPending = false;
+  vehOffer = null; vehT = rand(VEH_FIRST[0], VEH_FIRST[1]); vehRuns = 0;
   runSpent = 0; reviveUsed = false; diedRide = 0;
   ride = 0; crashedRide = 0; maxRide = 0; zoom = 1; zoomTarget = 1; camLift = 0; runSpeed = TIERS[0].speed;
   runTime = 0; diffStage = 0; hitInv = 0; wrecks = []; bails = 0; lastBail = 0;
@@ -1409,9 +1422,10 @@ function startRun() {
   else burst(PX - 16, GROUND, 5, ['rgba(255,255,255,.85)', city.accent], 80, 3);
 }
 function goMenu() {
-  state = 'menu'; obstacles = []; tokens = []; vehicles = []; powerups = []; particles = []; floaters = [];
+  state = 'menu'; obstacles = []; tokens = []; powerups = []; particles = []; floaters = [];
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0;
   dropKind = 'magnet'; dropT = 0; dropPending = false;
+  vehOffer = null; vehT = 0; vehRuns = 0;
   reviveUsed = false;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; camLift = 0; hitInv = 0; wrecks = [];
@@ -1468,7 +1482,7 @@ function die(reason) {
   if (state !== 'playing') return;
   state = 'over'; overAt = performance.now(); overReason = reason || 'crash'; bird.dead = true;
   if ((magnetT > 0 || jetT > 0) && !dropPending && dropT <= 0) dropT = rand(DROP_MISS[0], DROP_MISS[1]);
-  magnetT = 0; jetT = 0; clearSkyCoins();
+  magnetT = 0; jetT = 0; clearSkyCoins(); vehOffer = null;
   diedRide = ride; crashedRide = ride; ride = 0; hitInv = 0;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   jumpBuf = 0; smashSlow = 0; userPaused = false;
@@ -1608,6 +1622,11 @@ function update(dt) {
       dropT = Math.max(0, dropT - dt);
       if (dropT <= DROP_LEAD) spawnDrop();
     }
+    // 高空座驾兑换：当局金币超过 50 且还有买得起的更高档座驾时才走倒计时；不够钱时计时暂停
+    if (!vehOffer && vehPickTier() > 0) {
+      vehT = Math.max(0, vehT - dt);
+      if (vehT <= 0) spawnVehOffer();
+    }
     if (smashSlow > 0) smashSlow = Math.max(0, smashSlow - dt);
     runSpeed = curSpeed();
     const dx = runSpeed * dt;
@@ -1721,7 +1740,8 @@ function update(dt) {
       dropT = rand(DROP_MISS[0], DROP_MISS[1]);
     }
     powerups = powerups.filter(p => !p.got && p.x >= scrollX - 90);
-    while (vehicles.length && (vehicles[0].x < scrollX - 160 || vehicles[0].got)) vehicles.shift();
+    // 漏掉的兑换座驾滑出屏幕：几秒后（若金币仍够）重新飘入
+    if (vehOffer && vehOffer.x < scrollX - 90) { vehOffer = null; vehT = rand(VEH_MISS_CD[0], VEH_MISS_CD[1]); }
 
     // 金币（吸铁石吸附附近金币）
     const px = scrollX + PX;
@@ -1787,28 +1807,20 @@ function update(dt) {
         }
       }
     }
-    // 交通工具奖励
-    for (const v of vehicles) {
-      if (v.got) continue;
-      // 座驾奖励只看水平位置：跳起来经过也能接住，不会错过
-      if (Math.abs(v.x - (px + 6)) < 44) {
-        v.got = true;
-        const sx = v.x - scrollX, sy = v.y;
-        if (v.tier > ride) {
-          ride = v.tier; maxRide = Math.max(maxRide, ride);
-          zoomTarget = TIERS[ride].zoom;
-          sfx('mount');
-          burst(sx, sy, 18, [city.accent, '#fff7d6', '#ffffff'], 210, 4);
-          popText(TIERS[ride].label, PX + 104, bird.y - 132, '#ffe16a', 24);
-          popText(`${TIERS[ride].name} · 速度提升`, PX + 104, bird.y - 102, '#fffdf2', 13.5);
-          if (ride === 3) addMission('car', 1);
-        } else {
-          store.tokens += 3; runTokens += 3; addMission('token', 3);
-          sfx('token');
-          burst(sx, sy, 8, [city.accent, '#ffffff'], 130, 3);
-          popText('+3 金币', sx, sy - 28, '#fff3c4', 16);
-        }
-      }
+    // 高空座驾兑换：二段跳够到后自动按价扣当局金币，换上对应座驾
+    if (vehOffer && vehOffer.tier > ride && runTokens >= vehOffer.price
+        && Math.hypot(vehOffer.x - cx0, vehOffer.y - cy0) < VEH_GRAB) {
+      const o = vehOffer; vehOffer = null;
+      runTokens -= o.price;                         // 以当局金币兑换：吃到自动扣掉对应金币数
+      vehT = rand(VEH_CD[0], VEH_CD[1]);
+      ride = o.tier; maxRide = Math.max(maxRide, ride);
+      zoomTarget = TIERS[ride].zoom;
+      sfx('mount');
+      const sx = o.x - scrollX, sy = o.y;
+      burst(sx, sy, 18, [city.accent, '#fff7d6', '#ffffff'], 210, 4);
+      popText(TIERS[ride].label, PX + 104, bird.y - 132, '#ffe16a', 24);
+      popText(`-${o.price} 金币 · ${TIERS[ride].name}`, PX + 104, bird.y - 102, '#fffdf2', 13.5);
+      if (ride === 3) addMission('car', 1);
     }
     // 越过障碍：连击 / 擦身而过 / 任务；骑摩托或汽车撞到雪糕筒直接撞开
     {
@@ -5050,32 +5062,42 @@ function drawSparkle(x, y, r, color) {
   ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.quadraticCurveTo(x, y, x, y + r);
   ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r); ctx.closePath(); ctx.fill();
 }
-function drawVehiclePickup(v, sx) {
+/* 高空座驾兑换道具：光晕 + 旋转虚线环 + 闪烁星 + 座驾本体 + 右侧价签（-50金币 / -100金币 / -150金币） */
+function drawVehOffer(offer, sx) {
   const charId = store.char === 'girl' ? 'girl' : 'boy';
   const outfit = outfitFor(charId, store.skin);
-  const cy = v.y + Math.sin(time * 3 + v.ph) * 3.5;
-  // 光晕
-  const glow = ctx.createRadialGradient(sx, cy, 6, sx, cy, 58);
-  glow.addColorStop(0, 'rgba(255,252,228,.62)'); glow.addColorStop(0.5, 'rgba(255,238,150,.24)'); glow.addColorStop(1, 'rgba(255,238,150,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, 58, 0, TAU); ctx.fill();
-  // 地面光环
-  ctx.save(); ctx.translate(sx, cy + 27); ctx.scale(1, 0.32);
-  ctx.strokeStyle = 'rgba(255,253,242,.9)'; ctx.lineWidth = 3.2; ctx.setLineDash([9, 7]); ctx.lineDashOffset = -time * 34;
-  ctx.beginPath(); ctx.arc(0, 0, 32 + Math.sin(time * 4 + v.ph) * 3, 0, TAU); ctx.stroke();
+  const cy = offer.y + Math.sin(time * 2.6 + offer.ph) * 3.5;
+  const tier = offer.tier;
+  // 光晕（车越高级越偏暖金）
+  const col = tier === 3 ? ['255,196,110', '255,150,80'] : tier === 2 ? ['255,218,146', '255,176,96'] : ['214,242,255', '150,220,255'];
+  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 50);
+  glow.addColorStop(0, `rgba(${col[0]},.58)`); glow.addColorStop(0.55, `rgba(${col[1]},.2)`); glow.addColorStop(1, `rgba(${col[1]},0)`);
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, 50, 0, TAU); ctx.fill();
+  // 旋转虚线环
+  ctx.save(); ctx.translate(sx, cy);
+  ctx.strokeStyle = 'rgba(255,248,220,.9)'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 7]); ctx.lineDashOffset = -time * 34;
+  ctx.beginPath(); ctx.arc(0, 0, 28 + Math.sin(time * 3.4 + offer.ph) * 1.8, 0, TAU); ctx.stroke();
   ctx.restore();
   // 闪烁小星
   for (let i = 0; i < 3; i++) {
-    const a = time * 2.4 + v.ph + i * TAU / 3;
-    const sp = 0.55 + 0.45 * Math.sin(time * 7 + i * 2.1 + v.ph);
-    drawSparkle(sx + Math.cos(a) * 36, cy - 2 + Math.sin(a) * 11, 4.6 * sp + 1.2, '#fffbe6');
+    const a = time * 2 + offer.ph + i * TAU / 3;
+    const sp = 0.5 + 0.5 * Math.sin(time * 7 + i * 2.2 + offer.ph);
+    drawSparkle(sx + Math.cos(a) * 33, cy + Math.sin(a) * 12, 3.2 * sp + 1, '#fff6d8');
   }
-  // 车辆本体（真正在路上的奖励，可以直接骑走）
-  const sc = v.tier === 3 ? 0.74 : v.tier === 2 ? 0.84 : 0.88;
-  ctx.save(); ctx.translate(sx, cy + 21); ctx.rotate(Math.sin(time * 2.4 + v.ph) * 0.03); ctx.scale(sc, sc);
-  if (v.tier === 1) bikeParts(time * 4);
-  else if (v.tier === 2) motoParts(time * 4);
-  else carParts(time * 4, charId, outfit);
+  // 座驾本体
+  ctx.save(); ctx.translate(sx, cy); ctx.scale(1.32, 1.32);
+  drawRideIcon(tier, 0, 0, charId, outfit);
   ctx.restore();
+  // 提示：要二段跳
+  text('二段跳', sx, cy + 37, 10, '#fff6dc', 'center', 800, 'rgba(48,26,8,.7)', 2.6);
+  // 右侧价签：-50金币 / -100金币 / -150金币
+  const label = offer.label || vehLabel(tier);
+  ctx.font = `900 12.5px ${FONT}`;
+  const tw = ctx.measureText(label).width;
+  const bw = tw + 28, bh = 23, bx = sx + 30, by = cy - bh / 2;
+  drawPill(bx, by, bw, bh, 'rgba(9,42,54,.84)', '#ffd23f', 1.5);
+  drawCoinIcon(bx + 12, cy, 6.4);
+  text(label, bx + 21, cy + 1, 12.5, '#ffe16a', 'left', 900);
 }
 function drawRideIcon(tier, cx, cy, charId, outfit) {
   ctx.save();
@@ -6128,7 +6150,7 @@ function drawHUD() {
     const a = clamp(hintTimer / 0.6, 0, 1);
     ctx.globalAlpha = a;
     drawPill(W / 2 - 184, 126, 368, 30, 'rgba(9,42,54,.7)', 'rgba(255,255,255,.3)', 1.2);
-    text('点按跳 · 空中再点二段跳 · 按住「滑」钻招牌 · 吃车加速', W / 2, 142, 11.5, '#fffdf2', 'center', 800);
+    text('点按跳 · 空中再点二段跳 · 按住「滑」钻招牌 · 金币换车', W / 2, 142, 11.5, '#fffdf2', 'center', 800);
     ctx.globalAlpha = 1;
   }
   // 弹射背包倒计时（左下角）
@@ -6240,7 +6262,7 @@ function drawMenu() {
   spaced('FOUR CITIES · RUSH HOUR', W / 2, 28, 10.5, 'rgba(255,255,255,.9)', 2.2, 800);
   text('上班快跑', W / 2, 86, 72, '#143c47', 'center', 900, '#143c47', 10.5);
   text('上班快跑', W / 2, 86, 72, '#ffe16a', 'center', 900);
-  text('踩着滑板去上班 · 吃车逐档加速', W / 2, 138, 13.5, '#fffdf2', 'center', 800, 'rgba(10,40,50,.55)', 3.5);
+  text('踩着滑板去上班 · 攒金币换座驾逐档加速', W / 2, 138, 13.5, '#fffdf2', 'center', 800, 'rgba(10,40,50,.55)', 3.5);
 
   // 城市
   text('选择城市', W / 2, 164, 11, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
@@ -6460,12 +6482,10 @@ function render() {
       if (pw.kind === 'jet') drawJetpackPickup(sx, pw.y, pw.ph);
       else drawMagnetPickup(sx, pw.y, pw.ph);
     }
-    // 交通工具奖励
-    for (const v of vehicles) {
-      if (v.got) continue;
-      const sx = v.x - scrollX;
-      if (sx < xl - 50 || sx > xr + 20) continue;
-      drawVehiclePickup(v, sx);
+    // 高空座驾兑换道具（带价签：-50金币 / -100金币 / -150金币）
+    if (vehOffer) {
+      const sx = vehOffer.x - scrollX;
+      if (sx > xl - 80 && sx < xr + 90) drawVehOffer(vehOffer, sx);
     }
     // 被撞飞的座驾
     for (const w of wrecks) drawWreck(w);
@@ -6838,6 +6858,7 @@ window.__game = {
   get meters() { return meters; },
   get tokens() { return store.tokens; },
   get runTokens() { return runTokens; },
+  get runBonus() { return runBonus; },
   get coins() { return store.tokens; },
   get runSpent() { return runSpent; },
   get reviveUsed() { return reviveUsed; },
@@ -6929,7 +6950,16 @@ window.__game = {
   debugPlaneOff(t = 0) { plane.on = false; plane.t = Math.max(0, +t || 0); return plane.t; },
   get charId() { return store.char; },
   get skin() { return store.skin; },
-  get vehicles() { return vehicles.map(v => ({ x: v.x, y: v.y, tier: v.tier, got: v.got })); },
+  get vehOffer() { return vehOffer ? { tier: vehOffer.tier, price: vehOffer.price, label: vehOffer.label || vehLabel(vehOffer.tier), x: +(vehOffer.x - scrollX).toFixed(1), y: vehOffer.y } : null; },
+  get vehSpec() { return { price: VEH_PRICE.slice(), min: VEH_MIN_COINS, height: VEH_H, grab: VEH_GRAB, first: VEH_FIRST.slice(), cd: VEH_CD.slice(), miss: VEH_MISS_CD.slice(), ahead: VEH_AHEAD.slice(), t: +vehT.toFixed(3), runs: vehRuns, canBuy: vehPickTier() }; },
+  debugSetRunTokens(n) { runTokens = Math.max(0, Math.round(+n || 0)); return runTokens; },
+  debugVehOffer(tier = 1, dx = 260, h = VEH_H) {
+    const t = clamp(tier | 0, 1, 3);
+    vehOffer = { tier: t, price: VEH_PRICE[t], label: vehLabel(t), x: scrollX + dx, y: GROUND - h, ph: 0 };
+    vehRuns++;
+    return +(vehOffer.x - scrollX).toFixed(1);
+  },
+  debugVehOff(t = 1e9) { vehOffer = null; vehT = Math.max(0, +t || 0); return vehT; },
   get weatherId() { return weatherId; },
   get weathers() { return WEATHER_IDS.slice(); },
   get weatherHold() { return +weatherHold.toFixed(3); },
@@ -6950,7 +6980,7 @@ window.__game = {
   get grade() { return gradeOf(Math.floor(score)); },
   get runGrade() { return runGrade; },
   get weatherMult() { return weatherMult(); },
-  get event() { return { id: eventId, name: eventName, start: +eventStartMeters.toFixed(1), until: +eventUntilMeters.toFixed(1), remaining: eventId ? +(eventUntilMeters - meters).toFixed(1) : 0, nextAt: +nextEventMeters.toFixed(1) }; },
+  get event() { return { id: eventId, name: eventName, start: +eventStartMeters.toFixed(1), until: +eventUntilMeters.toFixed(1), remaining: eventId ? +(eventUntilMeters - meters).toFixed(1) : 0, nextAt: +nextEventMeters.toFixed(1), bag: eventBag.map(i => EVENTS[i].id) }; },
   get gust() { return (weather.wind || 0) > 0.05 ? +windFactor().toFixed(4) : 1; },
   get flooded() { return floodedNow(); },
   get floodedAmt() { return +floodedAmt().toFixed(3); },
@@ -6965,7 +6995,6 @@ window.__game = {
   get bestScore() { return (store.bestScore || {})[cityId] || 0; },
   get bestWeather() { return (store.bestWeather || {})[weatherId] || 0; },
   get bestAll() { return store.bestAll || 0; },
-  get vehicleNext() { return +(nextVehicleX - scrollX).toFixed(1); },
   get runTime() { return runTime; },
   get hitInv() { return hitInv; },
   get bails() { return bails; },
@@ -6980,10 +7009,11 @@ window.__game = {
   startRun, goMenu, selectCity, cycleCity, cycleSkin, doJump, pressJump, toggleMute, togglePause,
   forceEvent(id) { const e = EVENTS.find(x => x.id === id); if (!e) return false; startEvent(e); return true; },
   debugClear() {
-    obstacles = []; tokens = []; vehicles = []; powerups = [];
+    obstacles = []; tokens = []; powerups = [];
     jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
-    nextSpawnX = scrollX + 6000; nextVehicleX = scrollX + 6000;
+    nextSpawnX = scrollX + 6000;
     dropPending = false; dropT = 1e9;
+    vehOffer = null;                 // 兑换座驾空中的那件清掉；计时不动（清场后通常也没金币，不会凭空冒出）
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
   get debrisOn() { return (weather.debris || 0) > 0.5; },
