@@ -837,16 +837,16 @@ let jetT = 0, jetLane = 1, skyNextX = 0, skyAuto = true;
 const DROP_FIRST = [9, 11], DROP_CD = [8, 12], DROP_MISS = [3, 6], DROP_LEAD = 1.6, DROP_AHEAD = [40, 120];
 let dropKind = 'magnet', dropT = 0, dropPending = false;
 /* 高空座驾兑换：自行车 / 摩托车 / 汽车 不再随机摆在路上，改为在天空「以当局金币兑换」。
-   只有当局金币（runTokens）超过 50 且还有买得起的更高档座驾时才会出现；高度 / 拾取半径与吸铁石、
-   弹射背包一致（GROUND − 252，要二段跳才够得着）；价格 自行车 50 / 摩托车 100 / 汽车 150，
-   道具旁标出「-50金币」等价格，吃到自动从当局金币里扣掉对应金币数并换上该座驾。 */
-const VEH_H = 252, VEH_GRAB = 44, VEH_MIN_COINS = 50;
-const VEH_PRICE = [0, 50, 100, 150];
+   只有当局金币（runTokens）超过 25 且还有买得起的更高档座驾时才会出现；高度 / 拾取半径与吸铁石、
+   弹射背包一致（GROUND − 252，要二段跳才够得着）；价格 自行车 25 / 摩托车 50 / 汽车 100，
+   道具旁标出「-25金币」等价格，吃到自动从当局金币里扣掉对应金币数并换上该座驾。 */
+const VEH_H = 252, VEH_GRAB = 44, VEH_MIN_COINS = 25;
+const VEH_PRICE = [0, 25, 50, 100];
 const VEH_FIRST = [2.5, 4], VEH_CD = [8, 12], VEH_MISS_CD = [3, 5], VEH_AHEAD = [40, 120];
 let vehOffer = null, vehT = 0, vehRuns = 0;
 function vehPrice(tier) { return VEH_PRICE[clamp(tier | 0, 0, 3)] || 0; }
 function vehLabel(tier) { return '-' + vehPrice(tier) + '金币'; }
-/* 当前可兑换的最高档座驾：必须比手上座驾更高，且当局金币「超过 50」并付得起 */
+/* 当前可兑换的最高档座驾：必须比手上座驾更高，且当局金币「超过 25」并付得起 */
 function vehPickTier() {
   if (runTokens <= VEH_MIN_COINS) return 0;
   for (let t = 3; t >= 1; t--) if (t > ride && runTokens >= VEH_PRICE[t]) return t;
@@ -913,11 +913,12 @@ function planeReset() {
 if (!WEATHER_MAP[store.weather]) store.weather = 'sunny';
 let weatherId = store.weather;
 let weather = WEATHER_MAP[weatherId];
-/* 局内天气随机变化：每种天气至少保持约 30 秒（随机 30–44 秒），不连续重复同一种；
+/* 局内天气随机变化：首次变天提前到 18–25 秒；之后每种天气至少保持约 30 秒（随机 30–44 秒），不连续重复同一种；
    切换时用 5.5 秒平滑过渡（天空 / 云 / 雨 / 雾 / 风 / 积水 / 倍率 / 拖速都按比例渐变，不再瞬变） */
 const WEATHER_HOLD_MIN = 30, WEATHER_HOLD_MAX = 44;
+const WEATHER_FIRST_MIN = 18, WEATHER_FIRST_MAX = 25;
 const WEATHER_FADE = 5.5;
-let weatherHold = rand(WEATHER_HOLD_MIN, WEATHER_HOLD_MAX);
+let weatherHold = rand(WEATHER_FIRST_MIN, WEATHER_FIRST_MAX);
 let weatherLocked = false, weatherChanges = 0;
 let weatherNotice = { text: '', t: 0 };
 let weatherFrom = null, weatherTo = null, weatherCur = null, weatherMix = 1, weatherThunder = false;
@@ -1398,6 +1399,7 @@ function resetRun() {
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   shake = 0; overAt = 0; overReason = ''; newBest = false; jumpFlash = 0; landFlash = 0; hintTimer = 4.8; newSkinName = '';
   applyWeather(WEATHER_MAP[store.weather] ? store.weather : 'sunny', true);
+  weatherHold = rand(WEATHER_FIRST_MIN, WEATHER_FIRST_MAX);   // 新开一局：首次变天提前到 18–25 秒（之后仍 30–44 秒）
   weatherNotice = { text: '', t: 0 };
   unlockedBefore = SKINS.filter((s, i) => skinUnlocked(i)).length;
   // 开场引导：三枚金币
@@ -1626,7 +1628,7 @@ function update(dt) {
       dropT = Math.max(0, dropT - dt);
       if (dropT <= DROP_LEAD) spawnDrop();
     }
-    // 高空座驾兑换：当局金币超过 50 且还有买得起的更高档座驾时才走倒计时；不够钱时计时暂停
+    // 高空座驾兑换：当局金币超过 25 且还有买得起的更高档座驾时才走倒计时；不够钱时计时暂停
     if (!vehOffer && vehPickTier() > 0) {
       vehT = Math.max(0, vehT - dt);
       if (vehT <= 0) spawnVehOffer();
@@ -5092,7 +5094,7 @@ function drawSparkle(x, y, r, color) {
   ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.quadraticCurveTo(x, y, x, y + r);
   ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r); ctx.closePath(); ctx.fill();
 }
-/* 高空座驾兑换道具：光晕 + 旋转虚线环 + 闪烁星 + 座驾本体 + 右侧价签（-50金币 / -100金币 / -150金币） */
+/* 高空座驾兑换道具：光晕 + 旋转虚线环 + 闪烁星 + 座驾本体 + 右侧价签（-25金币 / -50金币 / -100金币） */
 function drawVehOffer(offer, sx) {
   const charId = store.char === 'girl' ? 'girl' : 'boy';
   const outfit = outfitFor(charId, store.skin);
@@ -5120,7 +5122,7 @@ function drawVehOffer(offer, sx) {
   ctx.restore();
   // 提示：要二段跳
   text('二段跳', sx, cy + 37, 10, '#fff6dc', 'center', 800, 'rgba(48,26,8,.7)', 2.6);
-  // 右侧价签：-50金币 / -100金币 / -150金币
+  // 右侧价签：-25金币 / -50金币 / -100金币
   const label = offer.label || vehLabel(tier);
   ctx.font = `900 12.5px ${FONT}`;
   const tw = ctx.measureText(label).width;
@@ -6142,15 +6144,7 @@ function drawHUD() {
   drawCoinIcon(36, 36, 9.5);
   text('+' + runTokens, 50, 37, 15, '#fff', 'left', 900);
   text('钱包 ' + store.tokens, 154, 37, 10.2, 'rgba(255,255,255,.82)', 'right', 800);
-  // 当前座驾
-  drawPill(16, 60, 122, 28, 'rgba(9,42,54,.55)', 'rgba(255,255,255,.28)', 1.2);
-  drawRideIcon(ride, 36, 74, store.char, outfitFor(store.char, store.skin));
-  text(TIERS[ride].name, 54, 75, 12.5, '#fffdf2', 'left', 900);
-  for (let i = 1; i <= 3; i++) {
-    ctx.beginPath(); ctx.arc(106 + (i - 1) * 9, 74, 3, 0, TAU);
-    if (i <= ride) { ctx.fillStyle = city.accent; ctx.fill(); }
-    else { ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.lineWidth = 1.4; ctx.stroke(); }
-  }
+  // 当前座驾不在 HUD 上单独占一行（左上角只保留金币与当前任务）
   // 米数
   const ms = String(meters);
   const bigSize = meters >= 1000 ? 38 : 46;
@@ -6280,7 +6274,7 @@ function menuLayout() {
     ],
     weather: WEATHERS.map((w, i) => ({ id: w.id, x: wX0 + i * (wW + wGap), y: 300, w: wW, h: 36 })),
     skin: { x: W / 2 - 140, y: 346, w: 280, h: 32 },
-    start: { x: W / 2 - 122, y: 530, w: 244, h: 54 },
+    start: { x: W / 2 - 122, y: 420, w: 244, h: 54 },
     sound: { x: W - 36, y: 38, r: 18 }
   };
 }
@@ -6292,16 +6286,16 @@ function drawMenu() {
   const charId = store.char === 'girl' ? 'girl' : 'boy';
   const outfit = outfitFor(charId, store.skin);
 
-  // 前景街道上的角色预览（跟着穿搭、角色与天气切换实时变化）
+  // 前景街道上的角色预览：骑踏板摩托车的形象（跟着角色、穿搭与天气切换实时变化）
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,.28)';
   for (let i = 0; i < 3; i++) {
-    const yy = GROUND - 38 + i * 13 + Math.sin(time * 9 + i) * 2;
-    const xx = 342 - ((time * 90 + i * 17) % 22);
+    const yy = GROUND - 36 + i * 12 + Math.sin(time * 9 + i) * 2;
+    const xx = 310 - ((time * 90 + i * 17) % 22);
     roundRectPath(xx, yy, 15, 3, 1.5); ctx.fill();
   }
-  ctx.save(); ctx.translate(373, GROUND); ctx.scale(1.34, 1.34); ctx.translate(-373, -GROUND);
-  drawWalker(373, GROUND, 'run', time * 13.5, charId, outfit, time * 26);
+  ctx.save(); ctx.translate(372, GROUND - 1); ctx.scale(1.3, 1.3);
+  drawMotoUnit(time * 22, charId, outfit, false);
   ctx.restore();
   ctx.restore();
 
@@ -6344,7 +6338,7 @@ function drawMenu() {
   }
 
   // 天气（按风险从低到高排列，倍率越高通勤分越高）
-  text(`起始天气 · 当前 ${fmtMult(weather.mult)}${weather.drag ? ` · 积水拖速 ×${weather.drag.toFixed(2)}` : ''} · 局内随机变化（每种至少 30 秒 · 切换约 5.5 秒渐变）`, W / 2, 291, 10.5, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
+  text(`起始天气 · 当前 ${fmtMult(weather.mult)}${weather.drag ? ` · 积水拖速 ×${weather.drag.toFixed(2)}` : ''} · 首次变天 18–25 秒 · 之后 30–44 秒`, W / 2, 291, 10.5, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
   for (const it of lay.weather) {
     const sel = it.id === weatherId;
     if (sel) {
@@ -6365,22 +6359,6 @@ function drawMenu() {
   text('造型 · 侧身原版', W / 2 + 6, lay.skin.y + 17, 13.5, '#fff', 'center', 800);
   text('金币为跨局余额 · 倒地后可花 100 金币原地复活一次', W / 2, 389, 10.8, 'rgba(255,255,255,.9)', 'center', 700, 'rgba(10,40,50,.5)', 2.5);
 
-  // 任务面板
-  const mx = 36, my = 400, mw = 360, mh = 122;
-  roundRectPath(mx, my, mw, mh, 18); ctx.fillStyle = 'rgba(9,42,54,.68)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.26)'; ctx.lineWidth = 1.5; ctx.stroke();
-  text('今日任务', mx + 18, my + 19, 12.5, c.accent, 'left', 900);
-  text('完成奖励 +12 金币', mx + mw - 18, my + 19, 10.5, 'rgba(255,255,255,.75)', 'right', 700);
-  let ry = my + 37;
-  for (const m of store.missions) {
-    if (!m) { ry += 28; continue; }
-    const p = clamp(m.progress / m.target, 0, 1);
-    text(m.label, mx + 18, ry + 5, 12.5, '#fffdf2', 'left', 800);
-    text(`${Math.min(Math.floor(m.progress), m.target)}/${m.target}`, mx + mw - 18, ry + 5, 11.5, '#ffe08a', 'right', 800);
-    roundRectPath(mx + 18, ry + 15, mw - 36, 5, 2.5); ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fill();
-    if (p > 0) { roundRectPath(mx + 18, ry + 15, Math.max(5, (mw - 36) * p), 5, 2.5); ctx.fillStyle = c.accent; ctx.fill(); }
-    ry += 28;
-  }
-
   // 开始
   const pulse = 1 + Math.sin(time * 3.2) * 0.018;
   ctx.save(); ctx.translate(lay.start.x + lay.start.w / 2, lay.start.y + lay.start.h / 2); ctx.scale(pulse, pulse);
@@ -6389,7 +6367,7 @@ function drawMenu() {
   ctx.beginPath(); ctx.moveTo(64, 0); ctx.lineTo(80, 0); ctx.moveTo(74, -6); ctx.lineTo(80, 0); ctx.lineTo(74, 6); ctx.stroke();
   ctx.restore();
 
-  text(`${c.name}最佳 ${store.best[cityId] || 0} 米 · 全城最佳 ${store.bestAll || 0} 米`, W / 2, 593, 11.5, '#fffdf2', 'center', 800, 'rgba(10,40,50,.55)', 3);
+  text(`${c.name}最佳 ${store.best[cityId] || 0} 米 · 全城最佳 ${store.bestAll || 0} 米`, W / 2, 494, 11.5, '#fffdf2', 'center', 800, 'rgba(10,40,50,.55)', 3);
 
   // 操作说明
   drawPill(22, 640, 388, 34, 'rgba(9,42,54,.7)', 'rgba(255,255,255,.25)', 1.2);
@@ -6531,7 +6509,7 @@ function render() {
       if (pw.kind === 'jet') drawJetpackPickup(sx, pw.y, pw.ph);
       else drawMagnetPickup(sx, pw.y, pw.ph);
     }
-    // 高空座驾兑换道具（带价签：-50金币 / -100金币 / -150金币）
+    // 高空座驾兑换道具（带价签：-25金币 / -50金币 / -100金币）
     if (vehOffer) {
       const sx = vehOffer.x - scrollX;
       if (sx > xl - 80 && sx < xr + 90) drawVehOffer(vehOffer, sx);
@@ -6768,7 +6746,7 @@ function applyWeather(id, resetHold = true, fade = 0) {
   if (resetHold) weatherHold = rand(WEATHER_HOLD_MIN, WEATHER_HOLD_MAX);
   return true;
 }
-/* 局内随机换天气：不重复当前天气，每种新天气至少保持约 30 秒（30–44 秒），并用 5.5 秒渐变过去 */
+/* 局内随机换天气：不重复当前天气；新天气保持 30–44 秒（首次变天由 resetRun 设为 18–25 秒），并用 5.5 秒渐变过去 */
 function switchWeatherRandom() {
   const pool = WEATHER_IDS.filter(id => id !== weatherId);
   const id = pool[(Math.random() * pool.length) | 0];
@@ -7013,6 +6991,7 @@ window.__game = {
   get weathers() { return WEATHER_IDS.slice(); },
   get weatherHold() { return +weatherHold.toFixed(3); },
   get weatherHoldRange() { return [WEATHER_HOLD_MIN, WEATHER_HOLD_MAX]; },
+  get weatherFirstRange() { return [WEATHER_FIRST_MIN, WEATHER_FIRST_MAX]; },
   get weatherLocked() { return weatherLocked; },
   get weatherChanges() { return weatherChanges; },
   get weatherNotice() { return { text: weatherNotice.text, t: +weatherNotice.t.toFixed(2) }; },
