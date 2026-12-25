@@ -948,6 +948,10 @@ function lampAmt() {
   const base = clamp(weather.lamp || 0, 0, 1);
   return (eventId === 'rain' && state === 'playing') ? Math.max(base, 0.7) : base;
 }
+/* 车辆车灯：外卖电动车、角色摩托车 / 汽车、NPC 汽车 / 大巴的灯只有天色暗（lampAmt() > 0.01）才打开——
+   大灯灯罩泛暖白并带光晕、尾灯亮红并带红晕，亮度随 lamp 连续渐变（雾 0.3 → 暴雨 1，与高铁 / 飞机同一套暗度）；
+   白天灯罩是熄灭的暗玻璃（灰蓝 / 暗红），不发光晕。堵车长龙的双闪与刹车灯属于信号灯，始终常亮。 */
+const LAMP_OFF_HEAD = '#8ea5ac', LAMP_OFF_TAIL = '#b84a41';
 function floodedNow() { return floodedAmt() > 0.5; }
 function dragNow() { const d = weather.drag == null ? 1 : weather.drag; return (eventId === 'rain' && state === 'playing') ? Math.min(d, STORM_DRAG) : d; }
 function dragFactor() { return dragNow(); }
@@ -4890,6 +4894,7 @@ function drawBikeUnit(spin, ped, charId, outfit, duck) {
   drawBikeRider(spin, ped, charId, outfit, duck);
 }
 function motoParts(spin) {
+  const L = lampAmt();
   // 地面阴影
   ctx.fillStyle = 'rgba(10,30,30,.2)'; ctx.beginPath(); ctx.ellipse(0, 1, 43, 5, 0, 0, TAU); ctx.fill();
   // 小轮（踏板车小轮）：后轮 -29 / 前轮 31，r=11
@@ -4919,8 +4924,14 @@ function motoParts(spin) {
   // 后车身奶油色椭圆侧饰板
   ctx.fillStyle = '#fff3c4'; ctx.strokeStyle = 'rgba(21,60,71,.4)'; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.ellipse(-21, -24.2, 10.5, 3.5, -0.06, 0, TAU); ctx.fill(); ctx.stroke();
-  // 尾灯
-  ctx.fillStyle = '#ff2f2f'; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  // 尾灯：天色暗才亮红，白天只是暗红灯壳
+  if (L > 0.01) {
+    const tg = ctx.createRadialGradient(-38.6, -26.6, 1, -38.6, -26.6, 16);
+    tg.addColorStop(0, `rgba(255,84,66,${(0.5 * L).toFixed(3)})`);
+    tg.addColorStop(1, 'rgba(255,84,66,0)');
+    ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(-38.6, -26.6, 16, 0, TAU); ctx.fill();
+  }
+  ctx.fillStyle = L > 0.01 ? '#ff2f2f' : LAMP_OFF_TAIL; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
   ctx.beginPath(); ctx.ellipse(-38.6, -26.6, 2.2, 2.9, 0, 0, TAU); ctx.fill(); ctx.stroke();
   // 坐垫（黑色鞍座）：顶面比车尾略高，骑手稳稳坐在上面
   ctx.fillStyle = '#22323c'; ctx.strokeStyle = '#153c47'; ctx.lineWidth = 2.3;
@@ -4949,12 +4960,18 @@ function motoParts(spin) {
   ctx.fillStyle = '#bfe9ff'; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
   ctx.beginPath(); ctx.ellipse(19.5, -54, 3.4, 2.5, -0.2, 0, TAU); ctx.fill(); ctx.stroke();
   limb([[16, -47.2], [17, -45.9], [14.4, -45.3]], '#22323c', 2.4);
-  // 圆形大灯（挂在护腿板前侧，手下方清晰可见）
+  // 圆形大灯（挂在护腿板前侧，手下方清晰可见）：天色暗才打开
+  if (L > 0.01) {
+    const hg = ctx.createRadialGradient(24.8, -36.2, 2, 24.8, -36.2, 30);
+    hg.addColorStop(0, `rgba(255,246,190,${(0.6 * L).toFixed(3)})`);
+    hg.addColorStop(1, 'rgba(255,246,190,0)');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(24.8, -36.2, 30, 0, TAU); ctx.fill();
+  }
   ctx.fillStyle = '#22323c'; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
   ctx.beginPath(); ctx.arc(23.2, -36.2, 5.7, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#fff7d6'; ctx.lineWidth = 2.1;
+  ctx.fillStyle = L > 0.01 ? '#fff7d6' : LAMP_OFF_HEAD; ctx.lineWidth = 2.1;
   ctx.beginPath(); ctx.arc(24.8, -36.2, 4.4, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+  ctx.strokeStyle = L > 0.01 ? 'rgba(255,255,255,.85)' : 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.arc(24.8, -36.2, 2.5, -2.4, -1.1); ctx.stroke();
 }
 function drawMotoUnit(spin, charId, outfit, duck) {
@@ -4963,6 +4980,7 @@ function drawMotoUnit(spin, charId, outfit, duck) {
   drawMotoRider(spin, charId, outfit, duck);
 }
 function carParts(spin, charId, outfit) {
+  const L = lampAmt();
   const body = outfit.body;
   // 影子
   ctx.fillStyle = 'rgba(10,30,30,.2)'; ctx.beginPath(); ctx.ellipse(2, 1, 42, 5, 0, 0, TAU); ctx.fill();
@@ -4997,10 +5015,22 @@ function carParts(spin, charId, outfit) {
   // 保险杠
   ctx.fillStyle = '#22323c';
   roundRectPath(-43, -15, 7, 6, 2.4); ctx.fill(); roundRectPath(37, -15, 8, 6, 2.4); ctx.fill();
-  // 车灯
-  ctx.fillStyle = '#fff7d6'; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  // 车灯：前大灯 / 尾灯只有天色暗才打开（白天是熄灭灯罩，不发光晕）
+  if (L > 0.01) {
+    const hg = ctx.createRadialGradient(40, -24, 2, 40, -24, 34);
+    hg.addColorStop(0, `rgba(255,246,190,${(0.56 * L).toFixed(3)})`);
+    hg.addColorStop(1, 'rgba(255,246,190,0)');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(40, -24, 34, 0, TAU); ctx.fill();
+    const tg = ctx.createRadialGradient(-40, -24.5, 1.5, -40, -24.5, 20);
+    tg.addColorStop(0, `rgba(255,96,78,${(0.48 * L).toFixed(3)})`);
+    tg.addColorStop(1, 'rgba(255,96,78,0)');
+    ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(-40, -24.5, 20, 0, TAU); ctx.fill();
+  }
+  ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  ctx.fillStyle = L > 0.01 ? '#fff7d6' : LAMP_OFF_HEAD;
   ctx.beginPath(); ctx.ellipse(40, -24, 3.2, 4.6, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ff6b5a'; ctx.beginPath(); ctx.ellipse(-40, -24.5, 3, 4.2, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = L > 0.01 ? '#ff6b5a' : LAMP_OFF_TAIL;
+  ctx.beginPath(); ctx.ellipse(-40, -24.5, 3, 4.2, 0, 0, TAU); ctx.fill(); ctx.stroke();
   // 车门线
   ctx.strokeStyle = 'rgba(21,60,71,.35)'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(2, -29); ctx.lineTo(2, -12); ctx.stroke();
@@ -5344,6 +5374,7 @@ function drawPedMover(ob, sx) {
 }
 function drawEbikeMover(ob, sx) {
   const pal = EBIKE_PALS[Math.floor(ob.seed * 5.3) % EBIKE_PALS.length];
+  const L = lampAmt();
   const dir = ob.dir || -1;
   ctx.save();
   ctx.translate(sx + ob.w / 2, GROUND);
@@ -5409,17 +5440,20 @@ function drawEbikeMover(ob, sx) {
   ctx.restore();
   ctx.fillStyle = '#22303a';
   ctx.beginPath(); ctx.ellipse(13.2, -58.2, 1.2, 1.55, 0, 0, TAU); ctx.fill();
-  // 大灯 + 光晕（迎面时更亮，起到预警作用）
-  const glow = ctx.createRadialGradient(24, -31, 1.5, 24, -31, 24);
-  glow.addColorStop(0, dir < 0 ? 'rgba(255,246,190,.85)' : 'rgba(255,246,190,.5)');
-  glow.addColorStop(1, 'rgba(255,246,190,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(24, -31, 24, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#fff7d6'; ctx.strokeStyle = OL; ctx.lineWidth = 1.8;
+  // 大灯 + 光晕（只有天色暗才打开；迎面时更亮，起到预警作用）
+  if (L > 0.01) {
+    const glow = ctx.createRadialGradient(24, -31, 1.5, 24, -31, 24);
+    glow.addColorStop(0, dir < 0 ? `rgba(255,246,190,${(0.85 * L).toFixed(3)})` : `rgba(255,246,190,${(0.5 * L).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(255,246,190,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(24, -31, 24, 0, TAU); ctx.fill();
+  }
+  ctx.fillStyle = L > 0.01 ? '#fff7d6' : LAMP_OFF_HEAD; ctx.strokeStyle = OL; ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.arc(23.4, -31, 3.5, 0, TAU); ctx.fill(); ctx.stroke();
   ctx.restore();
 }
 function drawCarMover(ob, sx) {
   const pal = CAR_PALS[Math.floor(ob.seed * 3.1) % CAR_PALS.length];
+  const L = lampAmt();
   const dir = ob.dir || -1;
   ctx.save();
   ctx.translate(sx + ob.w / 2, GROUND);
@@ -5466,25 +5500,33 @@ function drawCarMover(ob, sx) {
   ctx.fillStyle = '#22323c';
   roundRectPath(-45, -17.5, 8, 6.5, 2.6); ctx.fill();
   roundRectPath(38, -17.5, 8, 6.5, 2.6); ctx.fill();
-  // 车灯
-  ctx.fillStyle = '#fff7d6'; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  // 车灯：只有天色暗才打开（白天是熄灭灯罩）
+  ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  ctx.fillStyle = L > 0.01 ? '#fff7d6' : LAMP_OFF_HEAD;
   ctx.beginPath(); ctx.ellipse(40.5, -24, 3.3, 4.7, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ff5b4a';
+  ctx.fillStyle = L > 0.01 ? '#ff5b4a' : LAMP_OFF_TAIL;
   ctx.beginPath(); ctx.ellipse(-42, -24.5, 3, 4.3, 0, 0, TAU); ctx.fill(); ctx.stroke();
   // 车轮
   drawWheel(-26, -9.5, 10, spin, '#fffdf2');
   drawWheel(26, -9.5, 10, spin, '#fffdf2');
-  // 前灯柔光
-  const glow = ctx.createRadialGradient(41, -24, 2, 41, -24, 22);
-  glow.addColorStop(0, dir < 0 ? 'rgba(255,246,190,.55)' : 'rgba(255,246,190,.28)');
-  glow.addColorStop(1, 'rgba(255,246,190,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(41, -24, 22, 0, TAU); ctx.fill();
+  // 前灯柔光 + 尾灯红晕（天色暗才亮）
+  if (L > 0.01) {
+    const glow = ctx.createRadialGradient(41, -24, 2, 41, -24, 22);
+    glow.addColorStop(0, dir < 0 ? `rgba(255,246,190,${(0.55 * L).toFixed(3)})` : `rgba(255,246,190,${(0.28 * L).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(255,246,190,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(41, -24, 22, 0, TAU); ctx.fill();
+    const tg = ctx.createRadialGradient(-42, -24.5, 1.5, -42, -24.5, 18);
+    tg.addColorStop(0, `rgba(255,96,78,${(0.46 * L).toFixed(3)})`);
+    tg.addColorStop(1, 'rgba(255,96,78,0)');
+    ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(-42, -24.5, 18, 0, TAU); ctx.fill();
+  }
   ctx.restore();
 }
 /* ---------- 长障碍绘制：行驶的大巴车（朝 +x，向左时整体水平翻转） ---------- */
 function drawBusMover(ob, sx) {
   const w = ob.w, pal = BUS_PALS[Math.floor(ob.seed * 3.7) % BUS_PALS.length];
   const dir = ob.dir || -1;
+  const L = lampAmt();
   const hw = w / 2, top = -BUS_H, bot = -20;
   ctx.save();
   ctx.translate(sx + hw, GROUND);
@@ -5495,9 +5537,9 @@ function drawBusMover(ob, sx) {
   ctx.translate(0, bob * 0.4);
   const spin = time * 12;
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  // 前灯光束（逆行迎面时照向玩家一侧）
-  if (dir < 0) {
-    ctx.fillStyle = 'rgba(255,246,190,.15)';
+  // 前灯光束（逆行迎面时照向玩家一侧；只有天色暗才打开）
+  if (dir < 0 && L > 0.01) {
+    ctx.fillStyle = `rgba(255,246,190,${(0.15 * L).toFixed(3)})`;
     ctx.beginPath(); ctx.moveTo(hw - 4, -32); ctx.lineTo(hw + 56, -50); ctx.lineTo(hw + 56, -8); ctx.closePath(); ctx.fill();
   }
   // 车顶空调机组
@@ -5558,10 +5600,11 @@ function drawBusMover(ob, sx) {
   ctx.fillStyle = '#22323c';
   roundRectPath(hw - 10, -25, 8, 5.4, 2.4); ctx.fill();
   roundRectPath(-hw + 2, -25, 8, 5.4, 2.4); ctx.fill();
-  // 车灯
-  ctx.fillStyle = '#fff7d6'; ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  // 车灯：只有天色暗才打开（白天是熄灭灯罩）
+  ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  ctx.fillStyle = L > 0.01 ? '#fff7d6' : LAMP_OFF_HEAD;
   ctx.beginPath(); ctx.ellipse(hw - 7, -28.5, 3.1, 4.5, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ff5b4a';
+  ctx.fillStyle = L > 0.01 ? '#ff5b4a' : LAMP_OFF_TAIL;
   ctx.beginPath(); ctx.ellipse(-hw + 7, -28.5, 3, 4.3, 0, 0, TAU); ctx.fill(); ctx.stroke();
   // 车轮：前轮 + 后轮（超长铰接再加一组中轮）
   const wy = -10.5, wr = 11.5;
@@ -5570,11 +5613,17 @@ function drawBusMover(ob, sx) {
     ctx.fillStyle = '#22323c'; ctx.beginPath(); ctx.arc(wx, wy - 1, wr + 3.4, Math.PI, TAU); ctx.fill();
     drawWheel(wx, wy, wr, spin, '#fffdf2');
   }
-  // 前灯柔光
-  const glow = ctx.createRadialGradient(hw - 6, -28, 2, hw - 6, -28, 26);
-  glow.addColorStop(0, dir < 0 ? 'rgba(255,246,190,.55)' : 'rgba(255,246,190,.26)');
-  glow.addColorStop(1, 'rgba(255,246,190,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(hw - 6, -28, 26, 0, TAU); ctx.fill();
+  // 前灯柔光 + 尾灯红晕（天色暗才亮）
+  if (L > 0.01) {
+    const glow = ctx.createRadialGradient(hw - 6, -28, 2, hw - 6, -28, 26);
+    glow.addColorStop(0, dir < 0 ? `rgba(255,246,190,${(0.55 * L).toFixed(3)})` : `rgba(255,246,190,${(0.26 * L).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(255,246,190,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(hw - 6, -28, 26, 0, TAU); ctx.fill();
+    const tg = ctx.createRadialGradient(-hw + 7, -28.5, 1.5, -hw + 7, -28.5, 20);
+    tg.addColorStop(0, `rgba(255,96,78,${(0.46 * L).toFixed(3)})`);
+    tg.addColorStop(1, 'rgba(255,96,78,0)');
+    ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(-hw + 7, -28.5, 20, 0, TAU); ctx.fill();
+  }
   ctx.restore();
 }
 /* ---------- 长障碍绘制：堵在路上的车龙（静止，双闪 + 刹车灯 + 尾气） ---------- */
@@ -5615,10 +5664,10 @@ function drawJamCar(cx, pal, seed, i, hot) {
   ctx.fillStyle = '#22323c';
   roundRectPath(-41, -17.5, 8, 6.4, 2.6); ctx.fill();
   roundRectPath(34, -17.5, 8, 6.4, 2.6); ctx.fill();
-  // 车灯：尾灯（左，刹车常亮 + 红光）+ 前灯（右，暗）
+  // 车灯：尾灯（左，刹车常亮 + 红光）+ 前灯（右，天色暗才亮）
   ctx.fillStyle = '#ff5b4a'; ctx.strokeStyle = OL; ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.ellipse(-38, -24, 3.4, 4.8, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#fff7d6';
+  ctx.fillStyle = lampAmt() > 0.01 ? '#fff7d6' : LAMP_OFF_HEAD;
   ctx.beginPath(); ctx.ellipse(36.5, -24, 3.1, 4.4, 0, 0, TAU); ctx.fill(); ctx.stroke();
   const bg = ctx.createRadialGradient(-38, -24, 1.5, -38, -24, 20);
   bg.addColorStop(0, 'rgba(255,96,74,.55)'); bg.addColorStop(1, 'rgba(255,96,74,0)');
