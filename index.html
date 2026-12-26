@@ -5899,6 +5899,9 @@ function npcOutfit(who, look) {
 }
 /* NPC 脸部选项：走路的女孩短发、男孩不戴帽；嘴型按各人 seed 从 NPC_MOUTHS 里抽一种，不再个个同表情 */
 const NPC_MOUTHS = ['open', 'grin', 'smile', 'cat', 'o', 'flat'];
+/* NPC 整体缩放：主角滑板造型（SKATER_SCALE 0.78）屏幕高约 70–75 px、头半径约 7.7 px；
+   行人 / 外卖骑手（连同电动车与脚下影子）整体缩到 0.88 倍，人物高度和头身比与主角基本一致；只缩放绘制，碰撞盒不变 */
+const NPC_SCALE = 0.88;
 const NPC_FACE_GIRL = { shortHair: true };
 const NPC_FACE_BOY = { noCap: true };
 /* NPC 嘴型：画在侧脸局部坐标里（原点=头心、面朝右，r=头半径）。六种：
@@ -6007,6 +6010,7 @@ function drawPedMover(ob, sx) {
   const C = sideLook(who, outfit);
   ctx.save();
   ctx.translate(sx + ob.w / 2, GROUND);
+  ctx.scale(NPC_SCALE, NPC_SCALE);   // 和主角同比例
   ctx.fillStyle = 'rgba(10,30,30,.18)';
   ctx.beginPath(); ctx.ellipse(0, -0.5, 17, 4.4, 0, 0, TAU); ctx.fill();
   if ((ob.dir || 1) < 0) ctx.scale(-1, 1);
@@ -6063,6 +6067,7 @@ function drawEbikeMover(ob, sx) {
   const dir = ob.dir || -1;
   ctx.save();
   ctx.translate(sx + ob.w / 2, GROUND);
+  ctx.scale(NPC_SCALE, NPC_SCALE);   // 和主角同比例（骑手 + 电动车 + 影子一起缩）
   ctx.fillStyle = 'rgba(10,30,30,.18)';
   ctx.beginPath(); ctx.ellipse(0, -0.5, 30, 5, 0, 0, TAU); ctx.fill();
   if (dir < 0) ctx.scale(-1, 1);
