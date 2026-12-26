@@ -889,10 +889,11 @@ function spawnVehOffer() {
   vehRuns++;
   return vehOffer;
 }
-/* 高空「无人驾驶车」道具：300 金币兑换，吃到后 8 秒自动驾驶（按汽车档速度 448 / 镜头 0.75），
+/* 高空「无人驾驶车」道具：200 金币兑换，吃到后 8 秒自动驾驶（专属速度 580 起步 / 镜头 0.64，比汽车档 448 / 0.75 更快更远），
    自动跳过路障、长龙、大巴、行人车辆并自动压低钻招牌；8 秒内不能吃吸铁石 / 弹射背包 / 其他兑换；
    到期恢复原座驾并给 0.5 秒落地保护；期间玩家手动跳 / 滑仍然生效。 */
-const AUTO_PRICE = 300, AUTO_DUR = 8, AUTO_H = 252, AUTO_GRAB = 44, AUTO_GUARD_HOLD = 0.5;
+const AUTO_PRICE = 200, AUTO_DUR = 8, AUTO_H = 252, AUTO_GRAB = 44, AUTO_GUARD_HOLD = 0.5;
+const AUTO_SPEED = 580, AUTO_GAIN = 96, AUTO_RATE = 0.13, AUTO_ZOOM = 0.64;
 const AUTO_FIRST = [3, 5], AUTO_CD = [12, 18], AUTO_MISS_CD = [4, 6], AUTO_AHEAD = [40, 120];
 const AUTO_CYAN = '#7ef0ff';
 let autoOffer = null, autoNextT = 0, autoRideT = 0, autoPrevRide = 0, autoRuns = 0, autoSlide = false;
@@ -1010,7 +1011,9 @@ function timeBoost() { return Math.min(0.40, runTime * 0.0040); }
 function windFactor() { return 1 + 0.045 * Math.sin(runTime * 2.1) + 0.02 * Math.sin(runTime * 5.1 + 1.3); }
 function curSpeed() {
   const t = TIERS[ride];
-  const base = t.speed + Math.min(t.gain, meters * t.rate);
+  const base = autoRideT > 0
+    ? AUTO_SPEED + Math.min(AUTO_GAIN, meters * AUTO_RATE)
+    : t.speed + Math.min(t.gain, meters * t.rate);
   let sp = base * (1 + timeBoost());
   if (weather.wind) sp *= 1 + (windFactor() - 1) * clamp(weather.wind, 0, 1);
   if (eventId === 'sprint') sp *= 1.15;
@@ -1652,7 +1655,7 @@ function smashCone(ob) {
 }
 
 /* ---------- 无人驾驶车：自动避障（前瞻推演，和真实物理同一套常数） ---------- */
-const AUTO_DT = 1 / 120, AUTO_HZ = 0.82, AUTO_WAIT = 0.42, AUTO_WAIT_AIR = 0.62, AUTO_DEPTH = 3;
+const AUTO_DT = 1 / 120, AUTO_HZ = 0.82, AUTO_WAIT = 0.42, AUTO_WAIT_AIR = 0.62, AUTO_DEPTH = 3, AUTO_ROLL_MAX = 1.9;
 let autoMargin = 3;
 function autoRectHit(px, y, rs) {
   // 与 hitbox() 一致：汽车宽 42、车顶 38；留 autoMargin 余量吸收微小误差
@@ -1698,8 +1701,16 @@ function autoRoll(s0, sp, action, depth) {
   const s = autoClone(s0);
   if (action === 'jump1') { if (!s.g) return false; s.vy = JUMP_V; s.g = false; s.j = 1; }
   else { if (s.g || s.j >= 2) return false; s.vy = JUMP2_V; s.j = 2; }
+  // 起跳的这一帧：真机是「当帧原地抬升一次（px 不前进）后再判碰撞」，这里先按同样的一帧验一次；
+  // 否则会在招牌 / 长障碍尾部还没完全越过时就提前起跳，真机上直接撞到招牌底面
+  s.vy += GRAV * AUTO_DT;
+  if (autoRectHit(s.px, s.y + s.vy * AUTO_DT, s.rs)) return false;
+  s.y += s.vy * AUTO_DT;
+  if (s.y >= GROUND) { s.y = GROUND; s.vy = 0; s.g = true; s.j = 0; return true; }
   let didAuto = action !== 'jump1';
-  const n = Math.ceil(AUTO_HZ / AUTO_DT);
+  // 起跳是「承诺」：必须一路推算到落地都不撞（长龙 / 大巴很长，只看 0.82 秒会漏掉落在长障碍上），
+  // 所以这里看到落地（或 1.9 秒封顶）再收尾；在落地前撞到就直接否决这一跳
+  const n = Math.ceil(AUTO_ROLL_MAX / AUTO_DT);
   for (let i = 0; i < n; i++) {
     const land = autoStep(s, sp, AUTO_DT);
     if (autoRectHit(s.px, s.y, s.rs)) return false;
@@ -1792,7 +1803,7 @@ function autoDrive() {
 }
 function armAutoDrive() {
   autoPrevRide = ride; autoRideT = AUTO_DUR; autoSlide = false;
-  ride = 3; maxRide = Math.max(maxRide, 3); zoomTarget = TIERS[3].zoom;
+  ride = 3; maxRide = Math.max(maxRide, 3); zoomTarget = AUTO_ZOOM;
 }
 function endAuto() {
   autoRideT = 0; autoSlide = false;
@@ -1868,7 +1879,7 @@ function update(dt) {
       vehT = Math.max(0, vehT - dt);
       if (vehT <= 0) spawnVehOffer();
     }
-    // 无人驾驶车兑换：当局金币 ≥ 300 且身上没有任何高空增益 / 自动驾驶时才投放
+    // 无人驾驶车兑换：当局金币 ≥ 200 且身上没有任何高空增益 / 自动驾驶时才投放
     if (!autoOffer && autoOfferReady()) {
       autoNextT = Math.max(0, autoNextT - dt);
       if (autoNextT <= 0) spawnAutoOffer();
@@ -2080,7 +2091,7 @@ function update(dt) {
       popText(`-${o.price} 金币 · ${TIERS[ride].name}`, PX + 104, bird.y - 102, '#fffdf2', 13.5);
       if (ride === 3) addMission('car', 1);
     }
-    // 高空无人驾驶车兑换：300 金币，二段跳吃到自动扣款并接管 8 秒（期间不能吃其他高空道具）
+    // 高空无人驾驶车兑换：200 金币，二段跳吃到自动扣款并接管 8 秒（期间不能吃其他高空道具）
     if (autoOffer && autoRideT <= 0 && magnetT <= 0 && jetT <= 0 && runTokens >= autoOffer.price
         && Math.hypot(autoOffer.x - cx0, autoOffer.y - cy0) < AUTO_GRAB) {
       const o = autoOffer; autoOffer = null;
@@ -2091,7 +2102,7 @@ function update(dt) {
       const sx = o.x - scrollX, sy = o.y;
       burst(sx, sy, 20, ['#7ef0ff', '#ffffff', '#d9f4ff'], 230, 4.2);
       popText('无人驾驶车！', PX + 112, bird.y - 154, '#c9fbff', 24);
-      popText(`−${o.price} 金币 · 8 秒自动避障`, PX + 112, bird.y - 124, '#fffdf2', 13.5);
+      popText(`−${o.price} 金币 · ${AUTO_DUR} 秒自动避障`, PX + 112, bird.y - 124, '#fffdf2', 13.5);
     }
     // 越过障碍：连击 / 擦身而过 / 任务；骑摩托或汽车撞到雪糕筒直接撞开
     {
@@ -5486,7 +5497,7 @@ function drawAutoCar(spin = 0.4, sensorOn = true) {
   drawWheel(24, -9, 9, spin, '#bff6ff');
   ctx.restore();
 }
-/* 高空无人驾驶车兑换道具：青色光晕 + 旋转虚线环 + 星 + 无人车 + 上方「自动避障 8 秒」小标 + 右侧「-300金币」价签 */
+/* 高空无人驾驶车兑换道具：青色光晕 + 旋转虚线环 + 星 + 无人车 + 上方「自动避障 8 秒」小标 + 右侧「-200金币」价签 */
 function drawAutoOffer(offer, sx) {
   const cy = offer.y + Math.sin(time * 2.6 + offer.ph) * 3.5;
   const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 58);
@@ -5508,14 +5519,14 @@ function drawAutoOffer(offer, sx) {
   drawAutoCar(0.4, true);
   ctx.restore();
   // 上方「自动避障 8 秒」小标
-  const tag = '自动避障 8 秒';
+  const tag = `自动避障 ${AUTO_DUR} 秒`;
   ctx.font = `900 10.5px ${FONT}`;
   const tw0 = ctx.measureText(tag).width;
   const bw0 = tw0 + 22, bx0 = sx - bw0 + 26, by0 = cy - 80;
   drawPill(bx0, by0, bw0, 21, 'rgba(7,34,52,.86)', 'rgba(126,240,255,.9)', 1.3);
   ctx.fillStyle = AUTO_CYAN; ctx.beginPath(); ctx.arc(bx0 + 10, by0 + 10.5, 3.2, 0, TAU); ctx.fill();
   text(tag, bx0 + 17, by0 + 11, 10.5, '#dcfbff', 'left', 800);
-  // 右侧「-300金币」价签
+  // 右侧「-200金币」价签
   const label = '-' + offer.price + '金币';
   ctx.font = `900 12.5px ${FONT}`;
   const tw = ctx.measureText(label).width;
@@ -6932,7 +6943,7 @@ function render() {
       const sx = vehOffer.x - scrollX;
       if (sx > xl - 80 && sx < xr + 90) drawVehOffer(vehOffer, sx);
     }
-    // 高空无人驾驶车兑换道具（300 金币 / 自动避障 8 秒）
+    // 高空无人驾驶车兑换道具（200 金币 / 自动避障 8 秒）
     if (autoOffer) {
       const sx = autoOffer.x - scrollX;
       if (sx > xl - 80 && sx < xr + 90) drawAutoOffer(autoOffer, sx);
@@ -7443,7 +7454,7 @@ window.__game = {
   },
   debugVehOff(t = 1e9) { vehOffer = null; vehT = Math.max(0, +t || 0); return vehT; },
   get autoOffer() { return autoOffer ? { price: autoOffer.price, label: '-' + autoOffer.price + '金币', x: +(autoOffer.x - scrollX).toFixed(1), y: autoOffer.y } : null; },
-  get autoSpec() { return { price: AUTO_PRICE, dur: AUTO_DUR, height: AUTO_H, grab: AUTO_GRAB, guard: AUTO_GUARD_HOLD, first: AUTO_FIRST.slice(), cd: AUTO_CD.slice(), miss: AUTO_MISS_CD.slice(), ahead: AUTO_AHEAD.slice(), nextT: +autoNextT.toFixed(3), runs: autoRuns, canOffer: autoOfferReady() }; },
+  get autoSpec() { return { price: AUTO_PRICE, dur: AUTO_DUR, height: AUTO_H, grab: AUTO_GRAB, guard: AUTO_GUARD_HOLD, speed: AUTO_SPEED, gain: AUTO_GAIN, rate: AUTO_RATE, zoom: AUTO_ZOOM, first: AUTO_FIRST.slice(), cd: AUTO_CD.slice(), miss: AUTO_MISS_CD.slice(), ahead: AUTO_AHEAD.slice(), nextT: +autoNextT.toFixed(3), runs: autoRuns, canOffer: autoOfferReady() }; },
   get autoState() { return { active: autoRideT > 0, t: +autoRideT.toFixed(3), prev: autoPrevRide, slide: autoSlide, kills: autoRuns }; },
   debugAutoOffer(dx = 260, h = AUTO_H) {
     if (autoRideT > 0) return -1;
