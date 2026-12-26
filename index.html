@@ -88,6 +88,16 @@ function text(s, x, y, size, color, align = 'center', weight = 800, stroke = nul
   if (stroke) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); }
   ctx.fillStyle = color; ctx.fillText(s, x, y);
 }
+// 按「可见墨迹」居中：全角「！」等标点字框自带右半空格，按字框居中会让整行看起来偏左
+function textInk(s, cx, y, size, color, weight = 900) {
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const m = ctx.measureText(s);
+  const l = Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0;
+  const r = Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width;
+  ctx.fillStyle = color;
+  ctx.fillText(s, cx - (r - l) / 2, y);
+}
 function spaced(s, cx, y, size, color, spacing, weight = 800) {
   ctx.font = `${weight} ${size}px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   let total = 0; for (const ch of s) total += ctx.measureText(ch).width + spacing;
@@ -6447,7 +6457,7 @@ function drawOver() {
   ctx.restore();
 
   const cx = W / 2;
-  text(newBest ? '新纪录！' : '迟到啦！', cx, y + 74, 38, '#153a43', 'center', 900);
+  textInk(newBest ? '新纪录！' : '迟到啦！', cx, y + 74, 38, '#153a43', 900);
   // 死因反馈：被什么撞的 + 下次怎么躲（结算页标题下两行）
   const dc = DEATH_CAUSES[overReason] || DEATH_CAUSES.crash;
   text(`刚才：${dc.label}`, cx, y + 104, 14, '#c0472b', 'center', 900);
@@ -6472,7 +6482,7 @@ function drawOver() {
 
   // 稀有提示：解锁新穿搭 / 任务奖励（只在发生时才占一行；日常结算不再堆数值行）
   const notice = newSkinName ? `解锁新穿搭：${newSkinName}！` : (missionDoneCount > 0 ? `完成了 ${missionDoneCount} 个任务，奖励已入账` : '');
-  if (notice) text(notice, cx, y + 326, 13, newSkinName ? '#b3552f' : '#5d777a', 'center', 800);
+  if (notice) textInk(notice, cx, y + 326, 13, newSkinName ? '#b3552f' : '#5d777a', 800);
 
   // 复活（金币出口）：每局 1 次，100 金币原地续跑
   const rb = { x: cx - 140, y: y + 340, w: 280, h: 48 };
