@@ -1233,6 +1233,30 @@ function longLeadSlotX(sp, x, vxNext) {
   const relNext = Math.max(40, sp - (vxNext || 0));
   return Math.max(x, pf + relNext * (tailT + LONG_GAP_T));
 }
+/* 生成时的间距是按「那一刻的车速」算的；之后玩家换更快的车、进冲刺事件、里程加成让车速变快，
+   距离不变而到达间隔被按比例压短（诊断里 660→750 就把 1.0 秒压到 0.95 秒）。长障碍还在视野外时，
+   每帧按当前车速复核这条间隔，不够就把该长障碍连同它后面（更大 id）的障碍和生成游标一起右移补足，
+   整段间距形状不变、画面里不跳。 */
+function enforceLongLead(sp) {
+  const pf = scrollX + PX + LONG_REF_X;
+  for (const ob of obstacles) {
+    if (!(ob.type === 'jam' || (ob.type === 'mover' && ob.mk === 'bus'))) continue;
+    if (ob.x - scrollX <= viewWorldRight() + 24) continue;
+    let prev = null;
+    for (const q of obstacles) if (q.id < ob.id && (!prev || q.id > prev.id)) prev = q;
+    if (!prev) continue;
+    const prevRel = sp - (prev.vx || 0);
+    if (prevRel <= 0) continue;
+    const relOb = Math.max(40, sp - (ob.vx || 0));
+    const tailT = (prev.x + prev.w - pf) / prevRel;
+    const arriveT = (ob.x - pf) / relOb;
+    const need = tailT + LONG_GAP_T;
+    if (arriveT >= need - 1e-4) continue;
+    const delta = (need - arriveT) * relOb;
+    for (const q of obstacles) if (q.id >= ob.id) q.x += delta;
+    nextSpawnX += delta;
+  }
+}
 /* 长障碍还没进入视野前按当前车速重算长度（大巴用相对接近速度） */
 function tuneLongObstacle(ob, sp) {
   if (ob.type === 'jam') { ob.w = jamWidthFor(sp); return; }
@@ -2045,6 +2069,8 @@ function update(dt) {
         if (ob.x - scrollX > viewWorldRight() + 24) tuneLongObstacle(ob, curSpeed());
       }
     }
+    // 提速后复核长障碍与前一障碍的到达间隔，不够的在视野外补足（画面里不跳）
+    enforceLongLead(curSpeed());
     obstacles = obstacles.filter(o => o.x + o.w >= scrollX - 130);
     // 金币会被吸铁石拉向角色，顺序不再保证：改用过滤回收
     tokens = tokens.filter(tk => !tk.got && tk.x >= scrollX - 60);
