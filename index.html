@@ -927,11 +927,52 @@ const HSR_PAL = { body: '#f4f9f9', low: '#c9dfe4', win: '#2b5668', glass: '#1d3f
 /* 暗天车厢灯亮起时各窗的亮度系数（轮换使用，有的窗亮、有的暗一点，像车厢里零散坐着的乘客） */
 const HSR_WIN_LIT = [0.96, 0.72, 0.9, 1, 0.68, 0.88, 0.94, 0.76, 0.98, 0.8, 0.7, 0.92];
 const HSR_FIRST = [3, 6], HSR_GAP = [8, 20], HSR_SPEED = [200, 270];
+/* 高架桥不再全程与道路平行：直桥段之间插入「往城市里拐下去」的弯道 + 一段没有桥的缺口。
+   far 层坐标 u = 屏幕世界 x + scroll.far（桥随 scroll.far 滚动）；每段桥 = 入场弯（从楼群里升上来）
+   → 直段 → 离场弯（拐下去没入楼群），段与段之间留缺口。桥在 drawHsrScene 里先于楼群绘制，
+   拐下去的部分自然被楼群遮住消失；高铁只在能完整托住这一趟穿行的直桥段上发车，弯道 / 缺口期间不发车。 */
+const HSR_BEND = 420, HSR_DIP = 190, HSR_STRAIGHT = [2700, 3700], HSR_BGAP = [340, 640], HSR_FIRST_STRAIGHT = [3600, 4600];
 let hsr = { on: false, dir: -1, x: 0, v: 0, t: 5, lastDir: 1, runs: 0 };
+let hsrSpans = [], hsrBuilt = false, hsrDefer = 0;
 function hsrReset() {
   hsr.on = false; hsr.dir = -1; hsr.x = 0; hsr.v = 0;
   hsr.t = rand(HSR_FIRST[0], HSR_FIRST[1]);
   hsr.lastDir = Math.random() < 0.5 ? -1 : 1;
+  hsrSpans = []; hsrBuilt = false; hsrDefer = 0;
+}
+/* 以当前 far 坐标为起点重新铺桥：开局第一段直桥拉长，保证开局画面里是笔直的高架桥、首列能准时发车 */
+function hsrBuildBridge() {
+  const u0 = scroll.far;
+  const x1 = u0 - 800;
+  const x2 = x1 + rand(HSR_FIRST_STRAIGHT[0], HSR_FIRST_STRAIGHT[1]);
+  hsrSpans = [{ x0: x1 - HSR_BEND, x1, x2, x3: x2 + HSR_BEND }];
+  hsrBuilt = true;
+}
+/* 往视野右前方补桥段（直段 / 缺口长度随机），并回收已经跑到视野左后方的旧桥段 */
+function hsrEnsureSpans() {
+  if (!hsrBuilt || !hsrSpans.length) hsrBuildBridge();
+  const needU = viewWorldRight() + scroll.far + 2800;
+  let guard = 0;
+  while (hsrSpans[hsrSpans.length - 1].x3 < needU && guard++ < 24) {
+    const prev = hsrSpans[hsrSpans.length - 1];
+    const x0 = prev.x3 + rand(HSR_BGAP[0], HSR_BGAP[1]);
+    const x1 = x0 + HSR_BEND;
+    const x2 = x1 + rand(HSR_STRAIGHT[0], HSR_STRAIGHT[1]);
+    hsrSpans.push({ x0, x1, x2, x3: x2 + HSR_BEND });
+  }
+  while (hsrSpans.length > 2 && hsrSpans[0].x3 < scroll.far + viewWorldLeft() - 2600) hsrSpans.shift();
+}
+/* u 坐标处的桥面：落在直段 t=0，落在入场 / 离场弯道 t 由 0 到 1（越往楼群里越低），缺口返回 null */
+function hsrDeckAtU(u) {
+  for (const s of hsrSpans) {
+    if (u < s.x0 || u > s.x3) continue;
+    let t = 0;
+    if (u < s.x1) t = 1 - (u - s.x0) / HSR_BEND;
+    else if (u > s.x2) t = (u - s.x2) / HSR_BEND;
+    const sm = t * t * (3 - 2 * t);
+    return { s, t, sm, y: HSR_BRIDGE_Y + HSR_DIP * sm, h: 6.5 * (1 - 0.32 * sm) };
+  }
+  return null;
 }
 /* 背景 NPC 飞机：高空偶尔横穿的喷气客机（出现频率不高：开局 7–13s 首架，之后每架驶离后冷却 24–42s；
    方向交替、飞行高度 / 速度 / 涂装随机；画在天空层里、云朵之前，被云和楼群遮住形成纵深） */
@@ -2925,6 +2966,7 @@ function hsrEffV() { return hsr.dir < 0 ? hsr.v + HSR_LEFT_COMP * runSpeed : hsr
 function updateHsr(dt) {
   const len = HSR_W * HSR_SCALE;
   const l = viewWorldLeft(), r = viewWorldRight();
+  hsrEnsureSpans();
   if (hsr.on) {
     hsr.x += hsr.dir * hsrEffV() * dt;
     if ((hsr.dir < 0 && hsr.x + len < l - 30) || (hsr.dir > 0 && hsr.x > r + 30)) {
@@ -2934,9 +2976,18 @@ function updateHsr(dt) {
   } else if (state === 'playing') {
     hsr.t -= dt;
     if (hsr.t <= 0) {
-      hsr.dir = -hsr.lastDir; hsr.lastDir = hsr.dir;
-      hsr.v = rand(HSR_SPEED[0], HSR_SPEED[1]);
-      hsr.x = hsr.dir < 0 ? r + 12 : l - len - 12;
+      const dir = -hsr.lastDir;
+      const v = rand(HSR_SPEED[0], HSR_SPEED[1]);
+      // 发车条件：这一趟从驶入到驶出视野，脚下都得是直桥（弯道 / 缺口期间不发车，0.7 秒后再试）
+      const SF = scroll.far, rs = runSpeed;
+      // 穿行期间 far 层还会继续往前走：按最慢的相对速度估一个偏大的前伸量，保证整趟车驶出视野时脚下仍是直桥
+      const ahead = HSR_BG_K * rs * ((r - l + len + 60) / Math.max(100, v)) * 1.1;
+      const needA = l + SF - 40;
+      const needB = r + SF + ahead + 70;
+      const span = hsrSpans.find(s => s.x1 <= needA && s.x2 >= needB);
+      if (!span) { hsr.t = 0.7; hsrDefer += 0.7; return; }
+      hsr.dir = dir; hsr.lastDir = dir; hsr.v = v;
+      hsr.x = dir < 0 ? r + 12 : l - len - 12;
       hsr.on = true;
       hsr.runs++;
     }
@@ -3120,37 +3171,87 @@ function hsrDraw(x, y, S) {
   }
   ctx.restore();
 }
-/* 远景高架桥 + 列车：画在远天际线之前（桥墩被楼群遮住，桥面与列车从楼顶上方驶过） */
+/* 远景高架桥 + 列车：画在远天际线之前（桥墩被楼群遮住，桥面与列车从楼顶上方驶过）。
+   直桥段之间插着往城市里拐下去的弯道与缺口：弯道在楼顶前就开始下弯，拐进楼群里被楼群自然遮住消失，
+   缺口处完全没有桥；列车只画在直桥段上方（clip 到直桥段），不会悬在弯道 / 缺口上半空 */
 function drawHsrScene() {
+  hsrEnsureSpans();
   const l = viewWorldLeft() - 40, r = viewWorldRight() + 40;
+  const SF = scroll.far;
   const y = HSR_BRIDGE_Y;
   const pierCol = mixHex(city.far, city.near, 0.22);
   const beamCol = mixHex(city.far, city.near, 0.5);
-  // 桥墩（随远景视差滚动）
-  const off = mod(scroll.far, HSR_PIER_STEP);
-  const k0 = Math.floor((l + off) / HSR_PIER_STEP), k1 = Math.ceil((r + off) / HSR_PIER_STEP);
-  ctx.fillStyle = pierCol;
-  for (let k = k0; k <= k1; k++) ctx.fillRect(k * HSR_PIER_STEP - off, y + 4, 7, GROUND + 4 - y);
-  ctx.fillStyle = beamCol;
-  for (let k = k0; k <= k1; k++) ctx.fillRect(k * HSR_PIER_STEP - off - 3, y + 5.6, 13, 2.6);
+  // 桥墩：直段与弯道统一按 far 坐标 96px 栅格落墩；拐进楼群的弯道桥墩随桥面一起变短、变细
+  const uL = l + SF, uR = r + SF;
+  for (let u = Math.floor((uL - HSR_PIER_STEP) / HSR_PIER_STEP) * HSR_PIER_STEP; u <= uR + HSR_PIER_STEP; u += HSR_PIER_STEP) {
+    const d = hsrDeckAtU(u);
+    if (!d) continue;
+    const px = u - SF, top = d.y + 4;
+    if (top >= GROUND) continue;
+    const k = 1 - 0.4 * d.sm;
+    ctx.fillStyle = pierCol;
+    ctx.fillRect(px, top, 7 * k, GROUND + 4 - top);
+    ctx.fillStyle = beamCol;
+    ctx.fillRect(px - 3 * k, d.y + 5.6, 13 * k, 2.6);
+  }
   // 梁体
-  ctx.fillRect(l, y, r - l, 6.5);
-  ctx.fillStyle = 'rgba(255,255,255,.5)';
-  ctx.fillRect(l, y, r - l, 1.5);
-  ctx.fillStyle = 'rgba(16,58,70,.18)';
-  ctx.fillRect(l, y + 6.5, r - l, 1.5);
-  // 列车（向右直接画；向左整体水平翻转）
+  for (const s of hsrSpans) {
+    // 直段
+    const a = Math.max(s.x1 - SF, l), b = Math.min(s.x2 - SF, r);
+    if (b > a) {
+      ctx.fillStyle = beamCol;
+      ctx.fillRect(a, y, b - a, 6.5);
+      ctx.fillStyle = 'rgba(255,255,255,.5)';
+      ctx.fillRect(a, y, b - a, 1.5);
+      ctx.fillStyle = 'rgba(16,58,70,.18)';
+      ctx.fillRect(a, y + 6.5, b - a, 1.5);
+    }
+    // 入场弯（左端从楼群里升上来）与离场弯（右端拐下去没入楼群）：折线带，越深越薄
+    for (const [c0, c1, inCurve] of [[s.x0, s.x1, true], [s.x2, s.x3, false]]) {
+      if (c1 - SF < l || c0 - SF > r) continue;
+      const N = 20;
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const f = i / N, t = inCurve ? 1 - f : f, sm = t * t * (3 - 2 * t);
+        const px = c0 + (c1 - c0) * f - SF, py = y + HSR_DIP * sm;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      for (let i = N; i >= 0; i--) {
+        const f = i / N, t = inCurve ? 1 - f : f, sm = t * t * (3 - 2 * t);
+        const px = c0 + (c1 - c0) * f - SF, py = y + HSR_DIP * sm + 6.5 * (1 - 0.32 * sm);
+        ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = beamCol; ctx.fill();
+      // 顶面高光（沿弯道顶边走一条细亮线）
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const f = i / N, t = inCurve ? 1 - f : f, sm = t * t * (3 - 2 * t);
+        const px = c0 + (c1 - c0) * f - SF, py = y + HSR_DIP * sm + 0.75;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+  }
+  // 列车（向右直接画；向左整体水平翻转；只画在直桥段上方）
   if (hsr.on) {
     const w = HSR_W * HSR_SCALE, yTop = y - HSR_BOT * HSR_SCALE;
+    ctx.save();
+    ctx.beginPath();
+    for (const s of hsrSpans) {
+      const a = s.x1 - SF, b = s.x2 - SF;
+      if (b < l - 80 || a > r + 80) continue;
+      ctx.rect(a, 0, b - a, GROUND + 40);
+    }
+    ctx.clip();
     if (hsr.dir > 0) {
       hsrDraw(hsr.x, yTop, HSR_SCALE);
     } else {
-      ctx.save();
       ctx.translate(hsr.x + w, yTop);
       ctx.scale(-1, 1);
       hsrDraw(0, 0, HSR_SCALE);
-      ctx.restore();
     }
+    ctx.restore();
   }
 }
 /* ---------- 背景 NPC 飞机：远处的喷气客机不定时横穿天空（出现频率不高） ---------- */
@@ -7431,7 +7532,18 @@ window.__game = {
   get zoom() { return zoom; },
   get zoomTarget() { return zoomTarget; },
   get camLift() { return +camLift.toFixed(2); },
-  get hsr() { return { on: hsr.on, dir: hsr.dir, x: +hsr.x.toFixed(1), v: +hsr.v.toFixed(1), vEff: +hsrEffV().toFixed(1), t: +hsr.t.toFixed(2), runs: hsr.runs, bridgeY: HSR_BRIDGE_Y, scale: HSR_SCALE, len: +(HSR_W * HSR_SCALE).toFixed(1) }; },
+  get hsr() { return { on: hsr.on, dir: hsr.dir, x: +hsr.x.toFixed(1), v: +hsr.v.toFixed(1), vEff: +hsrEffV().toFixed(1), t: +hsr.t.toFixed(2), runs: hsr.runs, defer: +hsrDefer.toFixed(2), bridgeY: HSR_BRIDGE_Y, scale: HSR_SCALE, len: +(HSR_W * HSR_SCALE).toFixed(1) }; },
+  get bridge() {
+    hsrEnsureSpans();
+    const SF = scroll.far, l = viewWorldLeft(), r = viewWorldRight();
+    const rd = (s) => ({ x0: +s.x0.toFixed(1), x1: +s.x1.toFixed(1), x2: +s.x2.toFixed(1), x3: +s.x3.toFixed(1) });
+    return {
+      bend: HSR_BEND, dip: HSR_DIP, straight: HSR_STRAIGHT.slice(), gap: HSR_BGAP.slice(), firstStraight: HSR_FIRST_STRAIGHT.slice(),
+      SF: +SF.toFixed(2),
+      spans: hsrSpans.filter(s => s.x3 - SF > l - 300 && s.x0 - SF < r + 300).map(s => rd({ x0: s.x0 - SF, x1: s.x1 - SF, x2: s.x2 - SF, x3: s.x3 - SF })),
+      all: hsrSpans.map(rd)
+    };
+  },
   debugHsr(dir = -1, x = null) {
     const len = HSR_W * HSR_SCALE;
     hsr.dir = dir < 0 ? -1 : 1; hsr.lastDir = hsr.dir;
