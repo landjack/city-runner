@@ -6438,7 +6438,7 @@ function drawOver() {
   const age = (now - overAt) / 1000;
   const t = clamp(age / 0.28, 0, 1), e = 1 - Math.pow(1 - t, 3);
   ctx.fillStyle = `rgba(6,30,40,${0.6 * t})`; ctx.fillRect(0, 0, W, H);
-  const cw = 360, ch = 592, x = (W - cw) / 2, y = 92 + (1 - e) * 40;
+  const cw = 360, ch = 536, x = (W - cw) / 2, y = 92 + (1 - e) * 40;
   roundRectPath(x, y + 8, cw, ch, 26); ctx.fillStyle = 'rgba(6,26,34,.55)'; ctx.fill();
   roundRectPath(x, y, cw, ch, 26); ctx.fillStyle = '#fffdf2'; ctx.fill();
   ctx.strokeStyle = '#153c47'; ctx.lineWidth = 3.2; ctx.stroke();
@@ -6471,17 +6471,12 @@ function drawOver() {
   text('+' + (runTokens + runBonus), cx + 8 + bw / 2, by + 42, 21, '#9a6b12', 'center', 900);
   text(`钱包余额 ${store.tokens} 金币${runSpent > 0 ? ` · 本局花销 −${runSpent}` : ''}`, cx, y + 308, 11.5, '#5d777a', 'center', 800);
 
-  const sc = Math.floor(score);
-  const hiScore = (store.bestScore || {})[cityId] || 0;
-  text(`通勤分 ${sc} · 天气 ${fmtMult(weather.mult)} · 本城最高分 ${hiScore}`, cx, y + 326, 12, '#3f5f66', 'center', 800);
-
-  let msg = newSkinName ? `解锁新穿搭：${newSkinName}！` : (newBest ? '刷新了这座城市的最好成绩' : (missionDoneCount > 0 ? `完成了 ${missionDoneCount} 个任务，奖励已入账` : '再来一局，冲刺更远的街区'));
-  text(msg, cx, y + 348, 13, (newSkinName || newBest) ? '#b3552f' : '#5d777a', 'center', 800);
-  text(`最高座驾 ${TIERS[maxRide].name} · 最大连击 ${comboBest} · 擦身 ${nearMiss} 次`, cx, y + 370, 11.5, '#7b8f90', 'center', 700);
-  text(`撞开雪糕筒 ${smashCount} 次 · 二段跳 ${dblCount} 次 · 完成任务 ${missionDoneCount} 个`, cx, y + 390, 11.5, '#7b8f90', 'center', 700);
+  // 稀有提示：解锁新穿搭 / 任务奖励（只在发生时才占一行；日常结算不再堆数值行）
+  const notice = newSkinName ? `解锁新穿搭：${newSkinName}！` : (missionDoneCount > 0 ? `完成了 ${missionDoneCount} 个任务，奖励已入账` : '');
+  if (notice) text(notice, cx, y + 326, 13, newSkinName ? '#b3552f' : '#5d777a', 'center', 800);
 
   // 复活（金币出口）：每局 1 次，100 金币原地续跑
-  const rb = { x: cx - 140, y: y + 404, w: 280, h: 48 };
+  const rb = { x: cx - 140, y: y + 340, w: 280, h: 48 };
   overBtn.revive = rb;
   if (reviveUsed) {
     drawPill(rb.x, rb.y, rb.w, rb.h, 'rgba(23,59,67,.06)', 'rgba(23,59,67,.22)', 1.5);
@@ -6503,14 +6498,14 @@ function drawOver() {
     text(`复活需 ${REVIVE_COST} 金币 · 还差 ${REVIVE_COST - store.tokens}`, cx + 10, rb.y + rb.h / 2 + 1, 13, '#6e8b8c', 'center', 800);
   }
 
-  const b1 = { x: cx - 112, y: y + 460, w: 224, h: 50 };
+  const b1 = { x: cx - 112, y: y + 400, w: 224, h: 50 };
   overBtn.again = b1;
   drawButton(b1.x, b1.y, b1.w, b1.h, '再来一局', { size: 20 });
-  const b2 = { x: cx - 92, y: y + 518, w: 184, h: 31 };
+  const b2 = { x: cx - 92, y: y + 460, w: 184, h: 31 };
   overBtn.city = b2;
   drawPill(b2.x, b2.y, b2.w, b2.h, 'rgba(23,59,67,.08)', 'rgba(23,59,67,.35)', 1.5);
   text('换座城市', cx, b2.y + 17, 14, '#1e4d56', 'center', 800);
-  text('空格 / 点击任意处 再来一局', cx, y + 569, 10.5, '#8aa0a0', 'center', 700);
+  text('空格 / 点击任意处 再来一局', cx, y + 513, 10.5, '#8aa0a0', 'center', 700);
 }
 
 /* ============================================================
