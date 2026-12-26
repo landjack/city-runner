@@ -883,16 +883,16 @@ function spawnVehOffer() {
   if (!tier) return null;
   vehOffer = {
     tier, price: VEH_PRICE[tier], label: vehLabel(tier),
-    x: scrollX + viewWorldRight() + rand(VEH_AHEAD[0], VEH_AHEAD[1]),
+    x: skyClearX(scrollX + viewWorldRight() + rand(VEH_AHEAD[0], VEH_AHEAD[1])),
     y: GROUND - VEH_H, ph: Math.random() * TAU
   };
   vehRuns++;
   return vehOffer;
 }
-/* 高空「无人驾驶车」道具：200 金币兑换，吃到后 8 秒自动驾驶（专属速度 580 起步 / 镜头 0.64，比汽车档 448 / 0.75 更快更远），
+/* 高空「无人驾驶车」道具：150 金币兑换，吃到后 8 秒自动驾驶（专属速度 580 起步 / 镜头 0.64，比汽车档 448 / 0.75 更快更远），
    自动跳过路障、长龙、大巴、行人车辆并自动压低钻招牌；8 秒内不能吃吸铁石 / 弹射背包 / 其他兑换；
    到期恢复原座驾并给 0.5 秒落地保护；期间玩家手动跳 / 滑仍然生效。 */
-const AUTO_PRICE = 200, AUTO_DUR = 8, AUTO_H = 252, AUTO_GRAB = 44, AUTO_GUARD_HOLD = 0.5;
+const AUTO_PRICE = 150, AUTO_DUR = 8, AUTO_H = 252, AUTO_GRAB = 44, AUTO_GUARD_HOLD = 0.5;
 const AUTO_SPEED = 580, AUTO_GAIN = 96, AUTO_RATE = 0.13, AUTO_ZOOM = 0.64;
 const AUTO_FIRST = [3, 5], AUTO_CD = [12, 18], AUTO_MISS_CD = [4, 6], AUTO_AHEAD = [40, 120];
 const AUTO_CYAN = '#7ef0ff';
@@ -904,7 +904,7 @@ function spawnAutoOffer() {
   if (!autoOfferReady()) return null;
   autoOffer = {
     price: AUTO_PRICE,
-    x: scrollX + viewWorldRight() + rand(AUTO_AHEAD[0], AUTO_AHEAD[1]),
+    x: skyClearX(scrollX + viewWorldRight() + rand(AUTO_AHEAD[0], AUTO_AHEAD[1])),
     y: GROUND - AUTO_H, ph: Math.random() * TAU
   };
   autoRuns++;
@@ -1243,16 +1243,25 @@ function obRect(ob) {
   }
   return { x: ob.x + 4, y: GROUND - 126, w: ob.w - 8, h: 84 };
 }
-function addTok(x, y, sky = false) { tokens.push({ x, y, got: false, ph: Math.random() * TAU, mag: 0, sky }); }
-function addPowerup(x, y, kind = 'magnet') {
-  // 弹射背包遇到待吃的吸铁石自动顺移，避免两个高空道具叠在一起
-  if (kind === 'jet') {
-    for (let k = 0; k < 3; k++) {
-      const near = powerups.find(p => !p.got && p.kind !== 'jet' && Math.abs(p.x - x) < 200);
-      if (!near) break;
-      x = near.x + 216;
-    }
+function addTok(x, y, sky = false) { tokens.push({ x, y, got: false, ph: Math.random() * TAU, mag: 0, sky, latched: false }); }
+/* 高空道具的横向排布：吸铁石 / 弹射背包 / 座驾兑换 / 无人驾驶车都在差不多同一高度（离地 252 px）飘入。
+   新放一件时如果左右 SKY_GAP 内已经有没吃掉的高空道具（含待吃的空投件、座驾兑换、无人驾驶车），
+   就顺移到最靠右那件右边，保证两件之间留出间距、不会挨太近或叠在一起 */
+const SKY_GAP = 210;
+function skyClearX(x) {
+  for (let k = 0; k < 8; k++) {
+    let bump = null;
+    const check = (ox) => { if (ox != null && Math.abs(ox - x) < SKY_GAP && (bump === null || ox > bump)) bump = ox; };
+    for (const p of powerups) if (!p.got) check(p.x);
+    if (vehOffer) check(vehOffer.x);
+    if (autoOffer) check(autoOffer.x);
+    if (bump === null) break;
+    x = bump + SKY_GAP;
   }
+  return x;
+}
+function addPowerup(x, y, kind = 'magnet') {
+  x = skyClearX(x);
   const obj = { x, y, kind, got: false, ph: Math.random() * TAU };
   powerups.push(obj);
   return obj;
@@ -1879,7 +1888,7 @@ function update(dt) {
       vehT = Math.max(0, vehT - dt);
       if (vehT <= 0) spawnVehOffer();
     }
-    // 无人驾驶车兑换：当局金币 ≥ 200 且身上没有任何高空增益 / 自动驾驶时才投放
+    // 无人驾驶车兑换：当局金币 ≥ 150 且身上没有任何高空增益 / 自动驾驶时才投放
     if (!autoOffer && autoOfferReady()) {
       autoNextT = Math.max(0, autoNextT - dt);
       if (autoNextT <= 0) spawnAutoOffer();
@@ -2019,17 +2028,20 @@ function update(dt) {
     for (const tk of tokens) {
       if (tk.got) continue;
       if (tk.mag > 0) tk.mag = Math.max(0, tk.mag - dt);
-      if (pullR > 0) {
-        const mdx = cx0 - tk.x, mdy = cy0 - tk.y;
-        const md = Math.hypot(mdx, mdy);
-        if (md > 0.01 && md < pullR) {
-          const pull = Math.min(md, (pullBase + (pullR - md) * 2.2) * dt);
-          tk.x += mdx / md * pull; tk.y += mdy / md * pull;
-          tk.mag = 0.13;
-          if (Math.random() < (magnetOn ? 0.22 : 0.09)) particles.push({ x: tk.x - scrollX, y: tk.y, vx: rand(-24, 24), vy: rand(12, 52), life: 0.22, max: 0.22, size: rand(1.4, 2.6), color: magnetOn ? 'rgba(180,238,255,.9)' : 'rgba(255,232,160,.9)' });
-        }
+      let mdx = cx0 - tk.x, mdy = cy0 - tk.y;
+      let md = Math.hypot(mdx, mdy);
+      // 吸铁石生效且在范围内：把这枚金币标记为「已被磁力抓住」
+      if (pullR > 0 && md > 0.01 && md < pullR) tk.latched = true;
+      // 已被抓住的金币即使吸铁石刚好到点，也继续飞向角色直到吃到，不会半路停在画面里
+      if (tk.latched && md > 0.01) {
+        const pb = magnetOn ? pullBase : MAGNET_PULL;
+        const pull = Math.min(md, (pb + Math.max(0, pullR - md) * 2.2) * dt);
+        tk.x += mdx / md * pull; tk.y += mdy / md * pull;
+        tk.mag = 0.13;
+        mdx = cx0 - tk.x; mdy = cy0 - tk.y; md = Math.hypot(mdx, mdy);
+        if (Math.random() < (magnetOn ? 0.22 : 0.09)) particles.push({ x: tk.x - scrollX, y: tk.y, vx: rand(-24, 24), vy: rand(12, 52), life: 0.22, max: 0.22, size: rand(1.4, 2.6), color: magnetOn ? 'rgba(180,238,255,.9)' : 'rgba(255,232,160,.9)' });
       }
-      const d = Math.hypot((tk.x - cx0), (tk.y - cy0));
+      const d = md;
       if (d < 34) {
         tk.got = true; runTokens += coinGain; store.tokens += coinGain;
         sfx('token'); addMission('token', coinGain);
@@ -2091,7 +2103,7 @@ function update(dt) {
       popText(`-${o.price} 金币 · ${TIERS[ride].name}`, PX + 104, bird.y - 102, '#fffdf2', 13.5);
       if (ride === 3) addMission('car', 1);
     }
-    // 高空无人驾驶车兑换：200 金币，二段跳吃到自动扣款并接管 8 秒（期间不能吃其他高空道具）
+    // 高空无人驾驶车兑换：150 金币，二段跳吃到自动扣款并接管 8 秒（期间不能吃其他高空道具）
     if (autoOffer && autoRideT <= 0 && magnetT <= 0 && jetT <= 0 && runTokens >= autoOffer.price
         && Math.hypot(autoOffer.x - cx0, autoOffer.y - cy0) < AUTO_GRAB) {
       const o = autoOffer; autoOffer = null;
@@ -5497,7 +5509,7 @@ function drawAutoCar(spin = 0.4, sensorOn = true) {
   drawWheel(24, -9, 9, spin, '#bff6ff');
   ctx.restore();
 }
-/* 高空无人驾驶车兑换道具：青色光晕 + 旋转虚线环 + 星 + 无人车 + 上方「自动避障 8 秒」小标 + 右侧「-200金币」价签 */
+/* 高空无人驾驶车兑换道具：青色光晕 + 旋转虚线环 + 星 + 无人车 + 上方「自动避障 8 秒」小标 + 右侧「-150金币」价签 */
 function drawAutoOffer(offer, sx) {
   const cy = offer.y + Math.sin(time * 2.6 + offer.ph) * 3.5;
   const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 58);
@@ -5526,7 +5538,7 @@ function drawAutoOffer(offer, sx) {
   drawPill(bx0, by0, bw0, 21, 'rgba(7,34,52,.86)', 'rgba(126,240,255,.9)', 1.3);
   ctx.fillStyle = AUTO_CYAN; ctx.beginPath(); ctx.arc(bx0 + 10, by0 + 10.5, 3.2, 0, TAU); ctx.fill();
   text(tag, bx0 + 17, by0 + 11, 10.5, '#dcfbff', 'left', 800);
-  // 右侧「-200金币」价签
+  // 右侧「-150金币」价签
   const label = '-' + offer.price + '金币';
   ctx.font = `900 12.5px ${FONT}`;
   const tw = ctx.measureText(label).width;
@@ -7358,7 +7370,7 @@ window.__game = {
   get bird() { return { y: bird.y, vy: bird.vy, jumps: jumpsUsed, sliding }; },
   get obstacles() { return obstacles.map(o => ({ id: o.id, x: o.x, y: o.y, air: !!o.air, dk: o.dk, type: o.type, mk: o.mk || '', dir: o.dir || 0, w: o.w, passed: o.passed, smashed: !!o.smashed, phased: !!o.phased, ghosted: !!o.ghosted, vx: o.vx || 0, minGap: o.minGap, kind: o.type === 'bar' ? Math.floor(o.seed) % 2 : -1 })); },
   get tokensLeft() { return tokens.filter(t => !t.got).length; },
-  get tokensPos() { return tokens.filter(t => !t.got).map(t => ({ x: +(t.x - scrollX).toFixed(1), y: +t.y.toFixed(1), mag: +(t.mag || 0).toFixed(2) })); },
+  get tokensPos() { return tokens.filter(t => !t.got).map(t => ({ x: +(t.x - scrollX).toFixed(1), y: +t.y.toFixed(1), mag: +(t.mag || 0).toFixed(2), latched: !!t.latched })); },
   get powerups() { return powerups.map(p => ({ x: +(p.x - scrollX).toFixed(1), y: +p.y.toFixed(1), kind: p.kind, got: p.got })); },
   get drop() { return { kind: dropKind, dir: { first: DROP_FIRST, cd: DROP_CD, miss: DROP_MISS, lead: DROP_LEAD }, t: +dropT.toFixed(3), pending: dropPending }; },
   get magnetTime() { return +magnetT.toFixed(3); },
