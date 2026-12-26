@@ -839,8 +839,8 @@ let runSpent = 0, reviveUsed = false, diedRide = 0;
    撞飞座驾或结束本局，而是「护盾穿透」：把那只障碍标记为 ghosted（不再碰撞、不计连击 / 擦身），
    并给一圈青色护盾光环提示，彻底杜绝落地砸障碍。 */
 const LAND_GUARD_HOLD = 0.4;
-let airGuard = false, landGuard = 0, guardSaves = 0;
-function armLandGuard() { airGuard = true; landGuard = 0; }
+let airGuard = false, landGuard = 0, guardSaves = 0, guardHold = LAND_GUARD_HOLD;
+function armLandGuard(hold = LAND_GUARD_HOLD) { airGuard = true; landGuard = 0; guardHold = hold; }
 function landGuarded() { return jetT <= 0 && (airGuard || landGuard > 0); }
 function ghostObstacle(ob) {
   if (ob.ghosted) return;
@@ -888,6 +888,26 @@ function spawnVehOffer() {
   };
   vehRuns++;
   return vehOffer;
+}
+/* 高空「无人驾驶车」道具：300 金币兑换，吃到后 8 秒自动驾驶（按汽车档速度 448 / 镜头 0.75），
+   自动跳过路障、长龙、大巴、行人车辆并自动压低钻招牌；8 秒内不能吃吸铁石 / 弹射背包 / 其他兑换；
+   到期恢复原座驾并给 0.5 秒落地保护；期间玩家手动跳 / 滑仍然生效。 */
+const AUTO_PRICE = 300, AUTO_DUR = 8, AUTO_H = 252, AUTO_GRAB = 44, AUTO_GUARD_HOLD = 0.5;
+const AUTO_FIRST = [3, 5], AUTO_CD = [12, 18], AUTO_MISS_CD = [4, 6], AUTO_AHEAD = [40, 120];
+const AUTO_CYAN = '#7ef0ff';
+let autoOffer = null, autoNextT = 0, autoRideT = 0, autoPrevRide = 0, autoRuns = 0, autoSlide = false;
+function autoOfferReady() {
+  return runTokens >= AUTO_PRICE && autoRideT <= 0 && magnetT <= 0 && jetT <= 0;
+}
+function spawnAutoOffer() {
+  if (!autoOfferReady()) return null;
+  autoOffer = {
+    price: AUTO_PRICE,
+    x: scrollX + viewWorldRight() + rand(AUTO_AHEAD[0], AUTO_AHEAD[1]),
+    y: GROUND - AUTO_H, ph: Math.random() * TAU
+  };
+  autoRuns++;
+  return autoOffer;
 }
 let runSpeed = TIERS[0].speed, sliding = false, slideHeld = false, keySlide = false;
 const slideIds = new Set();
@@ -1414,10 +1434,11 @@ function resetRun() {
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
   dropKind = 'magnet'; dropT = rand(DROP_FIRST[0], DROP_FIRST[1]); dropPending = false;
   vehOffer = null; vehT = rand(VEH_FIRST[0], VEH_FIRST[1]); vehRuns = 0;
+  autoOffer = null; autoRideT = 0; autoPrevRide = 0; autoNextT = rand(AUTO_FIRST[0], AUTO_FIRST[1]); autoRuns = 0; autoSlide = false;
   runSpent = 0; reviveUsed = false; diedRide = 0;
   ride = 0; crashedRide = 0; maxRide = 0; zoom = 1; zoomTarget = 1; camLift = 0; runSpeed = TIERS[0].speed;
   runTime = 0; diffStage = 0; hitInv = 0; wrecks = []; bails = 0; lastBail = 0;
-  airGuard = false; landGuard = 0; guardSaves = 0;
+  airGuard = false; landGuard = 0; guardSaves = 0; guardHold = LAND_GUARD_HOLD;
   combo = 0; comboBest = 0; comboShownMult = 1; nearMiss = 0; smashCount = 0; score = 0; smashSlow = 0; jumpBuf = 0;
   runGrade = 'C'; newBestScore = false; clearEvent();
   bird.y = GROUND; bird.vy = 0; bird.jumps = 0; bird.rot = 0; bird.dead = false;
@@ -1458,10 +1479,11 @@ function goMenu() {
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0;
   dropKind = 'magnet'; dropT = 0; dropPending = false;
   vehOffer = null; vehT = 0; vehRuns = 0;
+  autoOffer = null; autoRideT = 0; autoPrevRide = 0; autoNextT = 0; autoRuns = 0; autoSlide = false;
   reviveUsed = false;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   ride = 0; crashedRide = 0; zoom = 1; zoomTarget = 1; camLift = 0; hitInv = 0; wrecks = [];
-  airGuard = false; landGuard = 0;
+  airGuard = false; landGuard = 0; guardHold = LAND_GUARD_HOLD;
   eventId = ''; eventName = ''; userPaused = false; jumpBuf = 0; smashSlow = 0;
   hsrReset();
   planeReset();
@@ -1502,6 +1524,7 @@ function bailRide() {
   const lost = ride, hadCombo = combo;
   combo = 0; comboShownMult = 1; smashSlow = 0; jumpBuf = 0;
   wrecks.push({ tier: lost, x: scrollX + PX + 8, y: bird.y - 26, vx: -120, vy: -340, rot: 0, vr: -(4.2 + lost * 0.7), t: 0 });
+  if (autoRideT > 0) { autoRideT = 0; autoPrevRide = 0; autoSlide = false; autoNextT = rand(AUTO_CD[0], AUTO_CD[1]); }
   ride = 0; zoomTarget = TIERS[0].zoom;
   hitInv = 1.35; bails++; lastBail = lost;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
@@ -1534,9 +1557,12 @@ function die(reason) {
   if (state !== 'playing') return;
   state = 'over'; overAt = performance.now(); overReason = DEATH_CAUSES[reason] ? reason : 'crash'; bird.dead = true;
   if ((magnetT > 0 || jetT > 0) && !dropPending && dropT <= 0) dropT = rand(DROP_MISS[0], DROP_MISS[1]);
-  magnetT = 0; jetT = 0; clearSkyCoins(); vehOffer = null;
-  diedRide = ride; crashedRide = ride; ride = 0; hitInv = 0;
-  airGuard = false; landGuard = 0;
+  magnetT = 0; jetT = 0; clearSkyCoins(); vehOffer = null; autoOffer = null;
+  const autoOn = autoRideT > 0;
+  const backRide = autoOn ? autoPrevRide : ride;
+  autoRideT = 0; autoPrevRide = 0; autoSlide = false;
+  diedRide = backRide; crashedRide = autoOn ? 3 : backRide; ride = 0; hitInv = 0;
+  airGuard = false; landGuard = 0; guardHold = LAND_GUARD_HOLD;
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   jumpBuf = 0; smashSlow = 0; userPaused = false;
   shake = 16; sfx('crash');
@@ -1570,7 +1596,7 @@ function tryRevive() {
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   combo = 0; comboShownMult = 1; smashSlow = 0; userPaused = false;
   hitInv = REVIVE_INV;
-  airGuard = false; landGuard = 0;
+  airGuard = false; landGuard = 0; guardHold = LAND_GUARD_HOLD;
   persist();
   sfx('revive');
   burst(PX + 4, bird.y - 30, 24, ['#ffd23f', '#fff7e6', '#8fe3ff'], 230, 4.2);
@@ -1625,6 +1651,161 @@ function smashCone(ob) {
   popText('撞开雪糕筒！+' + gain, PX + 106, bird.y - 152, '#ffb14e', 17);
 }
 
+/* ---------- 无人驾驶车：自动避障（前瞻推演，和真实物理同一套常数） ---------- */
+const AUTO_DT = 1 / 120, AUTO_HZ = 0.82, AUTO_WAIT = 0.42, AUTO_WAIT_AIR = 0.62, AUTO_DEPTH = 3;
+let autoMargin = 3;
+function autoRectHit(px, y, rs) {
+  // 与 hitbox() 一致：汽车宽 42、车顶 38；留 autoMargin 余量吸收微小误差
+  const top = 38, w = 42, m = autoMargin;
+  const hx = px - w / 2 + 4, hy = y - top, hh = top - 2;
+  for (const r of rs) {
+    if (r.x > hx + w + m + 20 || r.x + r.w < hx - m - 20) continue;
+    if (hx < r.x + r.w + m && hx + w > r.x - m && hy < r.y + r.h + m && hy + hh > r.y - m) return r;
+  }
+  return null;
+}
+function autoClone(s) {
+  return { px: s.px, y: s.y, vy: s.vy, j: s.j, g: s.g, rs: s.rs.map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h, vx: r.vx })) };
+}
+function autoStep(s, sp, dt) {
+  s.px += sp * dt;
+  for (const r of s.rs) if (r.vx) r.x += r.vx * dt;
+  if (s.g) { s.y = GROUND; s.vy = 0; return false; }
+  s.vy += GRAV * dt; s.y += s.vy * dt;
+  if (s.y >= GROUND) { s.y = GROUND; s.vy = 0; s.g = true; s.j = 0; return true; }
+  return false;
+}
+function autoRun(s, sp, maxT, stopLand) {
+  let t = 0; const n = Math.ceil(maxT / AUTO_DT);
+  for (let i = 0; i < n; i++) {
+    t += AUTO_DT;
+    const land = autoStep(s, sp, AUTO_DT);
+    if (autoRectHit(s.px, s.y, s.rs)) return { hit: true, t, land };
+    if (land && stopLand) return { hit: false, t, land: true };
+  }
+  return { hit: false, t, land: false };
+}
+function autoUrgent(r, grounded) { return r.hit && r.t <= (grounded ? AUTO_WAIT : AUTO_WAIT_AIR); }
+function autoCan(s, sp, depth) {
+  const base = autoRun(autoClone(s), sp, AUTO_HZ, false);
+  if (!autoUrgent(base, s.g)) return true;
+  if (depth <= 0) return false;
+  if (s.g) return autoRoll(s, sp, 'jump1', depth);
+  if (s.j < 2) return autoRoll(s, sp, 'jump2', depth);
+  return false;
+}
+function autoRoll(s0, sp, action, depth) {
+  const s = autoClone(s0);
+  if (action === 'jump1') { if (!s.g) return false; s.vy = JUMP_V; s.g = false; s.j = 1; }
+  else { if (s.g || s.j >= 2) return false; s.vy = JUMP2_V; s.j = 2; }
+  let didAuto = action !== 'jump1';
+  const n = Math.ceil(AUTO_HZ / AUTO_DT);
+  for (let i = 0; i < n; i++) {
+    const land = autoStep(s, sp, AUTO_DT);
+    if (autoRectHit(s.px, s.y, s.rs)) return false;
+    if (land) return autoCan(s, sp, depth - 1);
+    if (!didAuto && s.j === 1 && s.vy >= -20) {
+      didAuto = true;
+      const tr = autoClone(s);
+      const r = autoRun(tr, sp, AUTO_HZ, true);
+      if (r.hit || !autoCan(tr, sp, depth - 1)) { s.vy = JUMP2_V; s.j = 2; }
+    }
+  }
+  return true;
+}
+function autoJump(second) {
+  if (second) {
+    if (jumpsUsed >= 2) return;
+    bird.vy = JUMP2_V; jumpsUsed = 2; jumpFlash = 0.16; jumpBuf = 0;
+    sfx('jump2');
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      particles.push({ x: PX, y: bird.y - 18, vx: Math.cos(a) * 75, vy: Math.sin(a) * 45 + 20, life: 0.32, max: 0.32, size: 3.2, color: '#c9fbff' });
+    }
+  } else {
+    if (!(bird.y >= GROUND - 0.5 && bird.vy >= 0)) return;
+    bird.vy = JUMP_V; bird.y = GROUND - 0.5; jumpsUsed = 1; jumpFlash = 0.16; jumpBuf = 0;
+    sfx('jump');
+    burst(PX, GROUND, 6, ['#c9fbff', '#ffffff', '#7ef0ff'], 85, 3);
+  }
+}
+function autoWantSlide() {
+  if (autoRideT <= 0 || state !== 'playing') return false;
+  if (bird.y < GROUND - 0.5) return false;
+  const px = scrollX + PX;
+  let ns = null;
+  for (const ob of obstacles) {
+    if (ob.passed || ob.smashed || ob.ghosted || ob.type !== 'sign') continue;
+    if (ob.x + ob.w <= px - 30) continue;
+    if (!ns || ob.x < ns.x) ns = ob;
+  }
+  if (!ns || ns.x - (px + 20) >= 74) return false;
+  // 招牌前面若有更近的跳跃障碍（路障 / 雪糕筒 / 清扫车 / 长龙 / 杂物 / 人车），先跳过去，不急于压低
+  for (const ob of obstacles) {
+    if (ob.passed || ob.smashed || ob.ghosted) continue;
+    const jumpOb = ob.type === 'bar' || ob.type === 'cone' || ob.type === 'sweeper' || ob.type === 'jam' || ob.type === 'debris' || ob.type === 'mover';
+    if (jumpOb && ob.x + ob.w > px + 4 && ob.x < ns.x - 2) return false;
+  }
+  return true;
+}
+function autoDrive() {
+  if (autoRideT <= 0 || state !== 'playing') { autoSlide = false; return; }
+  autoSlide = autoWantSlide();
+  const sp = Math.max(40, curSpeed());
+  const px = scrollX + PX;
+  const far = px + sp * (AUTO_HZ + 0.16) + 260;
+  const rs = [];
+  for (const ob of obstacles) {
+    if (ob.passed || ob.smashed || ob.ghosted) continue;
+    const r = obRect(ob);
+    if (r.x + r.w < px - 80 || r.x > far) continue;
+    rs.push({ x: r.x, y: r.y, w: r.w, h: r.h, vx: ob.vx || 0 });
+  }
+  rs.sort((a, b) => a.x - b.x);
+  const g = bird.y >= GROUND - 0.5 && bird.vy >= 0;
+  const st = { px, y: bird.y, vy: bird.vy, j: g ? 0 : jumpsUsed, g, rs };
+  autoMargin = 3;
+  const base = autoRun(autoClone(st), sp, AUTO_HZ, false);
+  if (!base.hit || base.t > (g ? AUTO_WAIT : AUTO_WAIT_AIR)) return;
+  const action = g ? 'jump1' : (st.j < 2 ? 'jump2' : null);
+  if (!action) return;
+  let ok = false;
+  for (const m of [3, 1.5, 0.5]) {
+    autoMargin = m;
+    if (autoRoll(st, sp, action, AUTO_DEPTH)) { ok = true; break; }
+  }
+  autoMargin = 3;
+  if (ok) { autoJump(action === 'jump2'); return; }
+  if (base.t < 0.09) {
+    // 最后一刻：只要这跳能把撞点推后（或本身不撞）就按下去
+    const s2 = autoClone(st);
+    if (action === 'jump1') { s2.vy = JUMP_V; s2.g = false; s2.j = 1; }
+    else { s2.vy = JUMP2_V; s2.j = 2; }
+    let tt = 0, hit2 = false;
+    for (let i = 0; i < 120; i++) {
+      tt += AUTO_DT; const ld = autoStep(s2, sp, AUTO_DT);
+      if (autoRectHit(s2.px, s2.y, s2.rs)) { hit2 = true; break; }
+      if (ld) break;
+    }
+    if (!hit2 || tt > base.t + 0.02) autoJump(action === 'jump2');
+  }
+}
+function armAutoDrive() {
+  autoPrevRide = ride; autoRideT = AUTO_DUR; autoSlide = false;
+  ride = 3; maxRide = Math.max(maxRide, 3); zoomTarget = TIERS[3].zoom;
+}
+function endAuto() {
+  autoRideT = 0; autoSlide = false;
+  const prev = autoPrevRide; autoPrevRide = 0;
+  ride = prev; zoomTarget = TIERS[ride].zoom;
+  autoNextT = rand(AUTO_CD[0], AUTO_CD[1]);
+  armLandGuard(AUTO_GUARD_HOLD);
+  sfx('jetOff');
+  burst(PX + 4, bird.y - 28, 20, ['#7ef0ff', '#ffffff', '#d9f4ff'], 210, 4);
+  popText('自动驾驶结束', PX + 110, bird.y - 154, '#c9fbff', 22);
+  popText(`恢复原座驾：${TIERS[ride].name}`, PX + 110, bird.y - 124, '#fffdf2', 13.5);
+}
+
 /* ============================================================
    更新
 ============================================================ */
@@ -1672,15 +1853,25 @@ function update(dt) {
         armDropCooldown();
       }
     }
+    // 无人驾驶车生效计时：到点恢复原座驾并给 0.5 秒落地保护
+    if (autoRideT > 0) {
+      autoRideT = Math.max(0, autoRideT - dt);
+      if (autoRideT === 0) endAuto();
+    }
     // 高空补给空投：没有任何高空增益生效时才推进倒计时；提前 DROP_LEAD 秒摆到前方做落点预告
-    if (!dropPending && dropT > 0 && magnetT <= 0 && jetT <= 0) {
+    if (!dropPending && dropT > 0 && magnetT <= 0 && jetT <= 0 && autoRideT <= 0) {
       dropT = Math.max(0, dropT - dt);
       if (dropT <= DROP_LEAD) spawnDrop();
     }
     // 高空座驾兑换：当局金币超过 25 且还有买得起的更高档座驾时才走倒计时；不够钱时计时暂停
-    if (!vehOffer && vehPickTier() > 0) {
+    if (!vehOffer && autoRideT <= 0 && vehPickTier() > 0) {
       vehT = Math.max(0, vehT - dt);
       if (vehT <= 0) spawnVehOffer();
+    }
+    // 无人驾驶车兑换：当局金币 ≥ 300 且身上没有任何高空增益 / 自动驾驶时才投放
+    if (!autoOffer && autoOfferReady()) {
+      autoNextT = Math.max(0, autoNextT - dt);
+      if (autoNextT <= 0) spawnAutoOffer();
     }
     if (smashSlow > 0) smashSlow = Math.max(0, smashSlow - dt);
     runSpeed = curSpeed();
@@ -1721,6 +1912,8 @@ function update(dt) {
     } else if (eventId && meters >= eventUntilMeters) {
       endEvent();
     }
+    // 无人驾驶车：8 秒内自动跳过长障碍 / 自动压低钻招牌（玩家手动操作仍生效）
+    if (autoRideT > 0) autoDrive(); else autoSlide = false;
     // 跳跃缓冲：落地前 0.12 秒按下也能接上起跳
     if (jumpBuf > 0) {
       jumpBuf -= dt;
@@ -1756,7 +1949,7 @@ function update(dt) {
         }
         bird.y = GROUND; bird.vy = 0; jumpsUsed = 0;
       } else {
-        const fastFall = (keySlide || slideHeld) && bird.vy > -120 ? 2.2 : 1;
+        const fastFall = (keySlide || slideHeld || autoSlide) && bird.vy > -120 ? 2.2 : 1;
         bird.vy += GRAV * fastFall * dt;
         bird.y += bird.vy * dt;
         if (bird.y >= GROUND) {
@@ -1768,7 +1961,7 @@ function update(dt) {
       }
       bird.rot = bird.y < GROUND - 0.5 ? clamp(bird.vy / 1500, -0.34, 0.42) : 0;
       const wasSliding = sliding;
-      sliding = (keySlide || slideHeld) && bird.y >= GROUND - 0.5;
+      sliding = (keySlide || slideHeld || autoSlide) && bird.y >= GROUND - 0.5;
       if (sliding && !wasSliding) {
         if (floodedNow()) splashBurst(PX - 10, GROUND - 4, 12, 1.25);
         else burst(PX - 10, GROUND - 4, 5, ['rgba(255,255,255,.75)'], 70, 2.4);
@@ -1776,7 +1969,7 @@ function update(dt) {
     }
     // 落地保护计时：从高空道具下来一落地就进入 LAND_GUARD_HOLD 秒的收尾保护，之后解除
     if (jetT <= 0) {
-      if (airGuard && bird.y >= GROUND - 0.5) { airGuard = false; landGuard = Math.max(landGuard, LAND_GUARD_HOLD); }
+      if (airGuard && bird.y >= GROUND - 0.5) { airGuard = false; landGuard = Math.max(landGuard, guardHold); }
       else if (landGuard > 0) landGuard = Math.max(0, landGuard - dt);
     }
 
@@ -1802,6 +1995,8 @@ function update(dt) {
     powerups = powerups.filter(p => !p.got && p.x >= scrollX - 90);
     // 漏掉的兑换座驾滑出屏幕：几秒后（若金币仍够）重新飘入
     if (vehOffer && vehOffer.x < scrollX - 90) { vehOffer = null; vehT = rand(VEH_MISS_CD[0], VEH_MISS_CD[1]); }
+    // 漏掉的无人驾驶车滑出屏幕：几秒后（若金币仍够）重新飘入
+    if (autoOffer && autoOffer.x < scrollX - 90) { autoOffer = null; autoNextT = rand(AUTO_MISS_CD[0], AUTO_MISS_CD[1]); }
 
     // 金币（吸铁石吸附附近金币）
     const px = scrollX + PX;
@@ -1831,9 +2026,10 @@ function update(dt) {
         popText('+' + coinGain, tk.x - scrollX, tk.y - 14, '#fff3c4', 14);
       }
     }
-    // 高空道具：吸铁石 / 弹射背包，均需二段跳才够得着
+    // 高空道具：吸铁石 / 弹射背包，均需二段跳才够得着（无人驾驶车生效期间不能吃其他高空道具）
     for (const pw of powerups) {
       if (pw.got) continue;
+      if (autoRideT > 0) continue;
       const grabR = pw.kind === 'jet' ? JET_GRAB : MAGNET_GRAB;
       if (Math.hypot(pw.x - cx0, pw.y - cy0) < grabR) {
         pw.got = true;
@@ -1868,8 +2064,8 @@ function update(dt) {
         }
       }
     }
-    // 高空座驾兑换：二段跳够到后自动按价扣当局金币，换上对应座驾
-    if (vehOffer && vehOffer.tier > ride && runTokens >= vehOffer.price
+    // 高空座驾兑换：二段跳够到后自动按价扣当局金币，换上对应座驾（无人驾驶车生效期间不参与）
+    if (vehOffer && autoRideT <= 0 && vehOffer.tier > ride && runTokens >= vehOffer.price
         && Math.hypot(vehOffer.x - cx0, vehOffer.y - cy0) < VEH_GRAB) {
       const o = vehOffer; vehOffer = null;
       runTokens -= o.price;                         // 以当局金币兑换：吃到自动扣掉对应金币数
@@ -1883,6 +2079,19 @@ function update(dt) {
       popText(TIERS[ride].label, PX + 104, bird.y - 132, '#ffe16a', 24);
       popText(`-${o.price} 金币 · ${TIERS[ride].name}`, PX + 104, bird.y - 102, '#fffdf2', 13.5);
       if (ride === 3) addMission('car', 1);
+    }
+    // 高空无人驾驶车兑换：300 金币，二段跳吃到自动扣款并接管 8 秒（期间不能吃其他高空道具）
+    if (autoOffer && autoRideT <= 0 && magnetT <= 0 && jetT <= 0 && runTokens >= autoOffer.price
+        && Math.hypot(autoOffer.x - cx0, autoOffer.y - cy0) < AUTO_GRAB) {
+      const o = autoOffer; autoOffer = null;
+      runTokens -= o.price;
+      armAutoDrive();
+      armLandGuard();                               // 刚吃到还在空中：落地保护，避免落点正好有障碍
+      sfx('mount');
+      const sx = o.x - scrollX, sy = o.y;
+      burst(sx, sy, 20, ['#7ef0ff', '#ffffff', '#d9f4ff'], 230, 4.2);
+      popText('无人驾驶车！', PX + 112, bird.y - 154, '#c9fbff', 24);
+      popText(`−${o.price} 金币 · 8 秒自动避障`, PX + 112, bird.y - 124, '#fffdf2', 13.5);
     }
     // 越过障碍：连击 / 擦身而过 / 任务；骑摩托或汽车撞到雪糕筒直接撞开
     {
@@ -5121,7 +5330,8 @@ function drawHeroUnit(feetX, feetY, mode, phase, spin) {
     ctx.save(); ctx.translate(feetX, feetY);
     if (mode === 'air') { ctx.translate(2, -18); ctx.rotate(bird.rot * 0.6); ctx.translate(-2, 18); }
     if (mode === 'slide') ctx.scale(1.04, 0.82);
-    carParts(spin, charId, outfit);
+    if (autoRideT > 0) drawAutoCar(spin);          // 无人驾驶车：空舱无司机
+    else carParts(spin, charId, outfit);
     ctx.restore();
   }
 }
@@ -5188,6 +5398,129 @@ function drawVehOffer(offer, sx) {
   const tw = ctx.measureText(label).width;
   const bw = tw + 28, bh = 23, bx = sx + 30, by = cy - bh / 2;
   drawPill(bx, by, bw, bh, 'rgba(9,42,54,.84)', '#ffd23f', 1.5);
+  drawCoinIcon(bx + 12, cy, 6.4);
+  text(label, bx + 21, cy + 1, 12.5, '#ffe16a', 'left', 900);
+}
+/* 无人驾驶车：小图标（倒计时药丸）/ 车身（无司机空舱 + 车顶激光雷达 + 青色传感波 + AUTO 涂装）/ 高空兑换道具 */
+function drawAutoIcon(x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = AUTO_CYAN; ctx.strokeStyle = '#0b3140'; ctx.lineWidth = 2.4;
+  roundRectPath(-10, -1, 20, 8, 3); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-7.4, -1); ctx.lineTo(-4.6, -7); ctx.lineTo(4.6, -7); ctx.lineTo(8, -1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#0b3140';
+  ctx.beginPath(); ctx.arc(-5.4, 7.4, 2.6, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(5.4, 7.4, 2.6, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(0, -8.6, 1.8, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function drawAutoCar(spin = 0.4, sensorOn = true) {
+  ctx.save();
+  // 影子
+  ctx.fillStyle = 'rgba(10,30,30,.2)'; ctx.beginPath(); ctx.ellipse(2, 1, 42, 5, 0, 0, TAU); ctx.fill();
+  // 车身
+  ctx.fillStyle = '#e8f7fb'; ctx.strokeStyle = OL; ctx.lineWidth = 2.8; ctx.lineJoin = 'round';
+  roundRectPath(-40, -30, 82, 21, 9); ctx.fill(); ctx.stroke();
+  // 侧裙青色能量带 + 顶部高光
+  ctx.save(); roundRectPath(-40, -30, 82, 21, 9); ctx.clip();
+  ctx.fillStyle = 'rgba(64,208,232,.5)'; ctx.fillRect(-42, -13.8, 86, 4.8);
+  ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(-38, -29, 78, 3.2);
+  ctx.restore();
+  // 车顶
+  ctx.fillStyle = '#bfeaf5'; ctx.strokeStyle = OL; ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(-28, -29.5); ctx.quadraticCurveTo(-26, -39.5, -13, -39.5);
+  ctx.lineTo(3, -39.5); ctx.quadraticCurveTo(14, -39.5, 19, -29.5); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // 深色整块驾驶舱玻璃：里面没有司机，只有空座椅 + 青色 HUD 光条
+  ctx.fillStyle = '#123d50'; ctx.strokeStyle = OL; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-25, -30.6); ctx.quadraticCurveTo(-24, -38, -12, -38);
+  ctx.lineTo(3, -38); ctx.quadraticCurveTo(13, -38, 17.5, -30.6); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // 空座椅靠背剪影
+  ctx.fillStyle = 'rgba(120,214,238,.38)';
+  roundRectPath(-18.5, -36.2, 5.4, 5.4, 1.8); ctx.fill();
+  roundRectPath(-4, -36.2, 5.4, 5.4, 1.8); ctx.fill();
+  if (sensorOn) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-25, -30.6); ctx.quadraticCurveTo(-24, -38, -12, -38);
+    ctx.lineTo(3, -38); ctx.quadraticCurveTo(13, -38, 17.5, -30.6); ctx.closePath();
+    ctx.clip();
+    const sw = 0.5 + 0.5 * Math.sin(time * 6);
+    ctx.strokeStyle = `rgba(126,240,255,${(0.28 + sw * 0.32).toFixed(3)})`; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-14, -37.4); ctx.lineTo(-8, -31.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-4, -37.4); ctx.lineTo(2, -31.2); ctx.stroke();
+    ctx.fillStyle = 'rgba(126,240,255,.8)';
+    ctx.beginPath(); ctx.arc(9.4, -33.8, 1.15, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  // 腰线
+  ctx.strokeStyle = 'rgba(21,60,71,.3)'; ctx.lineWidth = 1.5; ctx.lineCap = 'butt';
+  ctx.beginPath(); ctx.moveTo(-38, -20.5); ctx.lineTo(40, -20.5); ctx.stroke();
+  // 车门 AUTO 标识
+  text('AUTO', -17, -16.4, 5.4, '#0f5066', 'center', 900);
+  // 车顶激光雷达塔 + 旋转扫描弧
+  ctx.fillStyle = '#22414f'; ctx.strokeStyle = OL; ctx.lineWidth = 1.8;
+  roundRectPath(-9, -43.8, 10, 4.6, 1.8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = AUTO_CYAN; ctx.beginPath(); ctx.arc(-4, -45.6, 3.1, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(-5.1, -46.7, 1.05, 0, TAU); ctx.fill();
+  if (sensorOn) {
+    const ph = mod(time * 1.7, 1);
+    ctx.strokeStyle = `rgba(126,240,255,${(0.6 * (1 - ph)).toFixed(3)})`; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.arc(-4, -45.6, 4 + ph * 14, -1.35, 0.75); ctx.stroke();
+  }
+  // 保险杠
+  ctx.fillStyle = '#22323c';
+  roundRectPath(-43, -15, 7, 6, 2.4); ctx.fill(); roundRectPath(37, -15, 8, 6, 2.4); ctx.fill();
+  // 前传感灯（青白发光，常亮）/ 尾灯（红）
+  const hg = ctx.createRadialGradient(40, -24, 1.5, 40, -24, 26);
+  hg.addColorStop(0, 'rgba(150,242,255,.7)'); hg.addColorStop(1, 'rgba(150,242,255,0)');
+  ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(40, -24, 26, 0, TAU); ctx.fill();
+  ctx.strokeStyle = OL; ctx.lineWidth = 1.9;
+  ctx.fillStyle = '#ccf9ff'; ctx.beginPath(); ctx.ellipse(40, -24, 3.2, 4.6, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ff6b5a'; ctx.beginPath(); ctx.ellipse(-40, -24.5, 3, 4.2, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  // 车轮
+  drawWheel(-23, -9, 9, spin, '#bff6ff');
+  drawWheel(24, -9, 9, spin, '#bff6ff');
+  ctx.restore();
+}
+/* 高空无人驾驶车兑换道具：青色光晕 + 旋转虚线环 + 星 + 无人车 + 上方「自动避障 8 秒」小标 + 右侧「-300金币」价签 */
+function drawAutoOffer(offer, sx) {
+  const cy = offer.y + Math.sin(time * 2.6 + offer.ph) * 3.5;
+  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 58);
+  glow.addColorStop(0, 'rgba(126,240,255,.62)');
+  glow.addColorStop(0.55, 'rgba(80,205,255,.24)');
+  glow.addColorStop(1, 'rgba(80,205,255,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, 58, 0, TAU); ctx.fill();
+  ctx.save(); ctx.translate(sx, cy);
+  ctx.strokeStyle = 'rgba(214,251,255,.92)'; ctx.lineWidth = 2.2;
+  ctx.setLineDash([6, 7]); ctx.lineDashOffset = -time * 34;
+  ctx.beginPath(); ctx.arc(0, 0, 31 + Math.sin(time * 3.4 + offer.ph) * 1.8, 0, TAU); ctx.stroke();
+  ctx.restore();
+  for (let i = 0; i < 4; i++) {
+    const a = time * 2 + offer.ph + i * TAU / 4;
+    const sp = 0.5 + 0.5 * Math.sin(time * 7 + i * 2.2 + offer.ph);
+    drawSparkle(sx + Math.cos(a) * 37, cy + Math.sin(a) * 15, 3.2 * sp + 1, i % 2 ? '#fff6d8' : '#c9fbff');
+  }
+  ctx.save(); ctx.translate(sx, cy); ctx.scale(1.32, 1.32);
+  drawAutoCar(0.4, true);
+  ctx.restore();
+  // 上方「自动避障 8 秒」小标
+  const tag = '自动避障 8 秒';
+  ctx.font = `900 10.5px ${FONT}`;
+  const tw0 = ctx.measureText(tag).width;
+  const bw0 = tw0 + 22, bx0 = sx - bw0 + 26, by0 = cy - 80;
+  drawPill(bx0, by0, bw0, 21, 'rgba(7,34,52,.86)', 'rgba(126,240,255,.9)', 1.3);
+  ctx.fillStyle = AUTO_CYAN; ctx.beginPath(); ctx.arc(bx0 + 10, by0 + 10.5, 3.2, 0, TAU); ctx.fill();
+  text(tag, bx0 + 17, by0 + 11, 10.5, '#dcfbff', 'left', 800);
+  // 右侧「-300金币」价签
+  const label = '-' + offer.price + '金币';
+  ctx.font = `900 12.5px ${FONT}`;
+  const tw = ctx.measureText(label).width;
+  const bw = tw + 28, bh = 23, bx = sx + 44, by = cy - bh / 2;
+  drawPill(bx, by, bw, bh, 'rgba(9,42,54,.86)', '#ffd23f', 1.6);
   drawCoinIcon(bx + 12, cy, 6.4);
   text(label, bx + 21, cy + 1, 12.5, '#ffe16a', 'left', 900);
 }
@@ -6257,6 +6590,17 @@ function drawHUD() {
     text('点按跳 · 空中再点二段跳 · 按住「滑」钻招牌 · 金币换车', W / 2, 142, 11.5, '#fffdf2', 'center', 800);
     ctx.globalAlpha = 1;
   }
+  // 无人驾驶车倒计时（左下角）
+  if (autoRideT > 0) {
+    const ax = 16, ay = 596, aw = 152, ah = 26;
+    drawPill(ax, ay, aw, ah, 'rgba(7,34,52,.8)', 'rgba(126,240,255,.85)', 1.3);
+    ctx.save(); roundRectPath(ax, ay, aw, ah, 13); ctx.clip();
+    ctx.fillStyle = 'rgba(110,226,255,.30)';
+    ctx.fillRect(ax, ay, aw * clamp(autoRideT / AUTO_DUR, 0, 1), ah);
+    ctx.restore();
+    drawAutoIcon(ax + 16, ay + 13.5, 0.48);
+    text(`自动驾驶 ${autoRideT.toFixed(1)}s`, ax + 30, ay + 14.5, 11.5, '#e8fbff', 'left', 800, 'rgba(6,26,34,.65)', 2.5);
+  }
   // 弹射背包倒计时（左下角）
   if (jetT > 0) {
     const jx = 16, jy = 596, jw = 138, jh = 26;
@@ -6588,6 +6932,11 @@ function render() {
       const sx = vehOffer.x - scrollX;
       if (sx > xl - 80 && sx < xr + 90) drawVehOffer(vehOffer, sx);
     }
+    // 高空无人驾驶车兑换道具（300 金币 / 自动避障 8 秒）
+    if (autoOffer) {
+      const sx = autoOffer.x - scrollX;
+      if (sx > xl - 80 && sx < xr + 90) drawAutoOffer(autoOffer, sx);
+    }
     // 被撞飞的座驾
     for (const w of wrecks) drawWreck(w);
     // 摔倒时被甩在身后的座驾
@@ -6652,6 +7001,19 @@ function render() {
       ctx.beginPath(); ctx.arc(PX, cy, 36, 0, TAU); ctx.stroke();
       ctx.restore();
       text('落地保护', PX, cy - 48, 11, '#bfeeff', 'center', 900, 'rgba(12,48,58,.8)', 3);
+    }
+    // 无人驾驶车生效：车身青色传感环 + 车顶「自动避障中」小标
+    if (state === 'playing' && autoRideT > 0) {
+      const ac = bird.y - 24 + Math.sin(time * 4.5) * 1.4;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(126,240,255,.5)'; ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 7]); ctx.lineDashOffset = -time * 38;
+      ctx.beginPath(); ctx.ellipse(PX + 2, ac, 54, 34, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+      const alw = 86, alx = PX - alw / 2, aly = ac - 70;
+      drawPill(alx, aly, alw, 20, 'rgba(7,34,52,.84)', 'rgba(126,240,255,.9)', 1.3);
+      ctx.fillStyle = AUTO_CYAN; ctx.beginPath(); ctx.arc(alx + 11, aly + 10, 3, 0, TAU); ctx.fill();
+      text('自动避障中', alx + 18, aly + 11, 10.5, '#dcfbff', 'left', 800);
     }
     // 弹射背包生效：背包贴背 + 喷口尾焰 + 暖色光晕
     if (state === 'playing' && jetT > 0) {
@@ -7080,6 +7442,23 @@ window.__game = {
     return +(vehOffer.x - scrollX).toFixed(1);
   },
   debugVehOff(t = 1e9) { vehOffer = null; vehT = Math.max(0, +t || 0); return vehT; },
+  get autoOffer() { return autoOffer ? { price: autoOffer.price, label: '-' + autoOffer.price + '金币', x: +(autoOffer.x - scrollX).toFixed(1), y: autoOffer.y } : null; },
+  get autoSpec() { return { price: AUTO_PRICE, dur: AUTO_DUR, height: AUTO_H, grab: AUTO_GRAB, guard: AUTO_GUARD_HOLD, first: AUTO_FIRST.slice(), cd: AUTO_CD.slice(), miss: AUTO_MISS_CD.slice(), ahead: AUTO_AHEAD.slice(), nextT: +autoNextT.toFixed(3), runs: autoRuns, canOffer: autoOfferReady() }; },
+  get autoState() { return { active: autoRideT > 0, t: +autoRideT.toFixed(3), prev: autoPrevRide, slide: autoSlide, kills: autoRuns }; },
+  debugAutoOffer(dx = 260, h = AUTO_H) {
+    if (autoRideT > 0) return -1;
+    autoOffer = { price: AUTO_PRICE, x: scrollX + dx, y: GROUND - h, ph: 0 };
+    autoRuns++;
+    return +(autoOffer.x - scrollX).toFixed(1);
+  },
+  debugAutoOff(t = 1e9) { autoOffer = null; autoNextT = Math.max(0, +t || 0); return autoNextT; },
+  debugAutoStart(sec = AUTO_DUR) {
+    if (state !== 'playing' || autoRideT > 0) return 0;
+    autoOffer = null;
+    armAutoDrive();
+    autoRideT = clamp(+sec || AUTO_DUR, 0.05, 60);
+    return autoRideT;
+  },
   get weatherId() { return weatherId; },
   get weathers() { return WEATHER_IDS.slice(); },
   get weatherHold() { return +weatherHold.toFixed(3); },
@@ -7113,7 +7492,7 @@ window.__game = {
   get jumpBuffer() { return +jumpBuf.toFixed(3); },
   get userPaused() { return userPaused; },
   get hitInvValue() { return hitInv; },
-  get landGuardSpec() { return { hold: LAND_GUARD_HOLD }; },
+  get landGuardSpec() { return { hold: LAND_GUARD_HOLD, autoHold: AUTO_GUARD_HOLD }; },
   get skaterSpec() { return { scale: SKATER_SCALE }; },
   get landGuard() { return { air: airGuard, hold: +landGuard.toFixed(3), saves: guardSaves, guarded: landGuarded() }; },
   get bestScore() { return (store.bestScore || {})[cityId] || 0; },
@@ -7138,6 +7517,7 @@ window.__game = {
     nextSpawnX = scrollX + 6000;
     dropPending = false; dropT = 1e9;
     vehOffer = null;                 // 兑换座驾空中的那件清掉；计时不动（清场后通常也没金币，不会凭空冒出）
+    autoOffer = null;                // 无人驾驶车空中的那件清掉；自动驾驶计时不动
     airGuard = false; landGuard = 0;
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
