@@ -6447,7 +6447,6 @@ function drawOver() {
   ctx.restore();
 
   const cx = W / 2;
-  spaced('本 次 通 勤', cx, y + 38, 12, '#6e8b8c', 3, 800);
   text(newBest ? '新纪录！' : '迟到啦！', cx, y + 74, 38, '#153a43', 'center', 900);
   // 死因反馈：被什么撞的 + 下次怎么躲（结算页标题下两行）
   const dc = DEATH_CAUSES[overReason] || DEATH_CAUSES.crash;
@@ -6504,8 +6503,8 @@ function drawOver() {
   const b2 = { x: cx - 92, y: y + 460, w: 184, h: 31 };
   overBtn.city = b2;
   drawPill(b2.x, b2.y, b2.w, b2.h, 'rgba(23,59,67,.08)', 'rgba(23,59,67,.35)', 1.5);
-  text('换座城市', cx, b2.y + 17, 14, '#1e4d56', 'center', 800);
-  text('空格 / 点击任意处 再来一局', cx, y + 513, 10.5, '#8aa0a0', 'center', 700);
+  text('回到菜单', cx, b2.y + 17, 14, '#1e4d56', 'center', 800);
+  text('点击任意处 再来一局', cx, y + 513, 10.5, '#8aa0a0', 'center', 700);
 }
 
 /* ============================================================
