@@ -1501,9 +1501,28 @@ function bailRide() {
   popText('滑板还在 · 继续滑', PX + 104, bird.y - 106, '#fffdf2', 13.5);
   if (hadCombo >= 5) popText('连击中断', PX + 104, bird.y - 168, '#ff9f8a', 15);
 }
+/* 死亡原因：按撞到的障碍给出「刚才：…」+ 一句操作提示（结算页标题下显示）；overReason 存这里的 key */
+const DEATH_CAUSES = {
+  bar:     { label: '被施工围挡绊倒', tip: '路障：提前起跳，连续两根用二段跳' },
+  sign:    { label: '招牌下没压低滑过', tip: '招牌：按住「滑」压低钻过去' },
+  cone:    { label: '撞上雪糕筒', tip: '雪糕筒：骑摩托 / 汽车可直接撞开' },
+  sweeper: { label: '被清扫车扫倒', tip: '清扫车：别等贴脸，提前起跳' },
+  jam:     { label: '没跳过堵车长龙', tip: '长车：单跳跨不过，最高点接二段跳' },
+  bus:     { label: '被长编组大巴撞倒', tip: '长车：单跳跨不过，最高点接二段跳' },
+  ped:     { label: '被行人撞倒', tip: '行人：提前起跳，从头顶越过' },
+  ebike:   { label: '被外卖车撞倒', tip: '外卖车：提前起跳，从车把上方越过' },
+  car:     { label: '被汽车撞倒', tip: '汽车：提前起跳，从车顶上方越过' },
+  debris:  { label: '被台风杂物砸到', tip: '杂物：低空按住「滑」钻过，高的跳过去' },
+  crash:   { label: '摔倒在路上', tip: '看准障碍再起跳，空中可用二段跳' }
+};
+function causeKeyOf(ob) {
+  if (!ob) return 'crash';
+  if (ob.type === 'mover') return ob.mk === 'bus' ? 'bus' : (DEATH_CAUSES[ob.mk] ? ob.mk : 'car');
+  return DEATH_CAUSES[ob.type] ? ob.type : 'crash';
+}
 function die(reason) {
   if (state !== 'playing') return;
-  state = 'over'; overAt = performance.now(); overReason = reason || 'crash'; bird.dead = true;
+  state = 'over'; overAt = performance.now(); overReason = DEATH_CAUSES[reason] ? reason : 'crash'; bird.dead = true;
   if ((magnetT > 0 || jetT > 0) && !dropPending && dropT <= 0) dropT = rand(DROP_MISS[0], DROP_MISS[1]);
   magnetT = 0; jetT = 0; clearSkyCoins(); vehOffer = null;
   diedRide = ride; crashedRide = ride; ride = 0; hitInv = 0;
@@ -1896,7 +1915,7 @@ function update(dt) {
         if (hit.type === 'cone' && ride >= 2) smashCone(hit);
         else if (landGuarded()) ghostObstacle(hit);      // 落地保护：护盾穿透，不撞飞座驾、不结束本局
         else if (hitInv <= 0) {
-          if (ride > 0) bailRide(); else die('crash');
+          if (ride > 0) bailRide(); else die(causeKeyOf(hit));
         }
       }
     }
@@ -6419,7 +6438,7 @@ function drawOver() {
   const age = (now - overAt) / 1000;
   const t = clamp(age / 0.28, 0, 1), e = 1 - Math.pow(1 - t, 3);
   ctx.fillStyle = `rgba(6,30,40,${0.6 * t})`; ctx.fillRect(0, 0, W, H);
-  const cw = 360, ch = 536, x = (W - cw) / 2, y = 104 + (1 - e) * 40;
+  const cw = 360, ch = 592, x = (W - cw) / 2, y = 92 + (1 - e) * 40;
   roundRectPath(x, y + 8, cw, ch, 26); ctx.fillStyle = 'rgba(6,26,34,.55)'; ctx.fill();
   roundRectPath(x, y, cw, ch, 26); ctx.fillStyle = '#fffdf2'; ctx.fill();
   ctx.strokeStyle = '#153c47'; ctx.lineWidth = 3.2; ctx.stroke();
@@ -6429,36 +6448,40 @@ function drawOver() {
 
   const cx = W / 2;
   spaced('本 次 通 勤', cx, y + 38, 12, '#6e8b8c', 3, 800);
-  text(newBest ? '新纪录！' : '迟到啦！', cx, y + 78, 38, '#153a43', 'center', 900);
+  text(newBest ? '新纪录！' : '迟到啦！', cx, y + 74, 38, '#153a43', 'center', 900);
+  // 死因反馈：被什么撞的 + 下次怎么躲（结算页标题下两行）
+  const dc = DEATH_CAUSES[overReason] || DEATH_CAUSES.crash;
+  text(`刚才：${dc.label}`, cx, y + 104, 14, '#c0472b', 'center', 900);
+  text(dc.tip, cx, y + 123, 11.5, '#5d777a', 'center', 800);
   const meterSize = meters >= 1000 ? 54 : 60;
   ctx.font = `900 ${meterSize}px ${FONT}`;
   const mw = ctx.measureText(String(meters)).width;
   const totalW = mw + 8 + 24;
   const sx = cx - totalW / 2 - 16;
-  text(String(meters), sx + mw / 2, y + 136, meterSize, '#173b43', 'center', 900);
-  text('米', sx + mw + 8 + 12, y + 150, 21, '#6e8b8c', 'center', 800);
-  drawGradeStamp(cx + 126, y + 116, runGrade);
+  text(String(meters), sx + mw / 2, y + 188, meterSize, '#173b43', 'center', 900);
+  text('米', sx + mw + 8 + 12, y + 202, 21, '#6e8b8c', 'center', 800);
+  drawGradeStamp(cx + 126, y + 168, runGrade);
 
-  const bw = 142, bh = 58, by = y + 180;
+  const bw = 142, bh = 58, by = y + 232;
   roundRectPath(cx - bw - 8, by, bw, bh, 14); ctx.fillStyle = '#f7efd8'; ctx.fill(); ctx.strokeStyle = '#d8cba6'; ctx.lineWidth = 2; ctx.stroke();
   roundRectPath(cx + 8, by, bw, bh, 14); ctx.fillStyle = '#fff3c9'; ctx.fill(); ctx.strokeStyle = '#e6c76a'; ctx.lineWidth = 2; ctx.stroke();
   text('本城最佳', cx - 8 - bw / 2, by + 19, 11.5, '#7a8e8e', 'center', 800);
   text(best + ' 米', cx - 8 - bw / 2, by + 42, 20, '#173b43', 'center', 900);
   text('金币收入', cx + 8 + bw / 2, by + 19, 11.5, '#8a7a4a', 'center', 800);
   text('+' + (runTokens + runBonus), cx + 8 + bw / 2, by + 42, 21, '#9a6b12', 'center', 900);
-  text(`钱包余额 ${store.tokens} 金币${runSpent > 0 ? ` · 本局花销 −${runSpent}` : ''}`, cx, y + 256, 11.5, '#5d777a', 'center', 800);
+  text(`钱包余额 ${store.tokens} 金币${runSpent > 0 ? ` · 本局花销 −${runSpent}` : ''}`, cx, y + 308, 11.5, '#5d777a', 'center', 800);
 
   const sc = Math.floor(score);
   const hiScore = (store.bestScore || {})[cityId] || 0;
-  text(`通勤分 ${sc} · 天气 ${fmtMult(weather.mult)} · 本城最高分 ${hiScore}`, cx, y + 274, 12, '#3f5f66', 'center', 800);
+  text(`通勤分 ${sc} · 天气 ${fmtMult(weather.mult)} · 本城最高分 ${hiScore}`, cx, y + 326, 12, '#3f5f66', 'center', 800);
 
   let msg = newSkinName ? `解锁新穿搭：${newSkinName}！` : (newBest ? '刷新了这座城市的最好成绩' : (missionDoneCount > 0 ? `完成了 ${missionDoneCount} 个任务，奖励已入账` : '再来一局，冲刺更远的街区'));
-  text(msg, cx, y + 296, 13, (newSkinName || newBest) ? '#b3552f' : '#5d777a', 'center', 800);
-  text(`最高座驾 ${TIERS[maxRide].name} · 最大连击 ${comboBest} · 擦身 ${nearMiss} 次`, cx, y + 318, 11.5, '#7b8f90', 'center', 700);
-  text(`撞开雪糕筒 ${smashCount} 次 · 二段跳 ${dblCount} 次 · 完成任务 ${missionDoneCount} 个`, cx, y + 338, 11.5, '#7b8f90', 'center', 700);
+  text(msg, cx, y + 348, 13, (newSkinName || newBest) ? '#b3552f' : '#5d777a', 'center', 800);
+  text(`最高座驾 ${TIERS[maxRide].name} · 最大连击 ${comboBest} · 擦身 ${nearMiss} 次`, cx, y + 370, 11.5, '#7b8f90', 'center', 700);
+  text(`撞开雪糕筒 ${smashCount} 次 · 二段跳 ${dblCount} 次 · 完成任务 ${missionDoneCount} 个`, cx, y + 390, 11.5, '#7b8f90', 'center', 700);
 
   // 复活（金币出口）：每局 1 次，100 金币原地续跑
-  const rb = { x: cx - 140, y: y + 352, w: 280, h: 48 };
+  const rb = { x: cx - 140, y: y + 404, w: 280, h: 48 };
   overBtn.revive = rb;
   if (reviveUsed) {
     drawPill(rb.x, rb.y, rb.w, rb.h, 'rgba(23,59,67,.06)', 'rgba(23,59,67,.22)', 1.5);
@@ -6480,14 +6503,14 @@ function drawOver() {
     text(`复活需 ${REVIVE_COST} 金币 · 还差 ${REVIVE_COST - store.tokens}`, cx + 10, rb.y + rb.h / 2 + 1, 13, '#6e8b8c', 'center', 800);
   }
 
-  const b1 = { x: cx - 112, y: y + 408, w: 224, h: 50 };
+  const b1 = { x: cx - 112, y: y + 460, w: 224, h: 50 };
   overBtn.again = b1;
   drawButton(b1.x, b1.y, b1.w, b1.h, '再来一局', { size: 20 });
-  const b2 = { x: cx - 92, y: y + 466, w: 184, h: 31 };
+  const b2 = { x: cx - 92, y: y + 518, w: 184, h: 31 };
   overBtn.city = b2;
   drawPill(b2.x, b2.y, b2.w, b2.h, 'rgba(23,59,67,.08)', 'rgba(23,59,67,.35)', 1.5);
   text('换座城市', cx, b2.y + 17, 14, '#1e4d56', 'center', 800);
-  text('空格 / 点击任意处 再来一局', cx, y + 517, 10.5, '#8aa0a0', 'center', 700);
+  text('空格 / 点击任意处 再来一局', cx, y + 569, 10.5, '#8aa0a0', 'center', 700);
 }
 
 /* ============================================================
@@ -6992,6 +7015,10 @@ window.__game = {
   },
   get missions() { return store.missions.map(m => m ? { type: m.type, label: m.label, progress: m.progress, target: m.target, done: !!m.done } : null); },
   get overAge() { return state === 'over' ? performance.now() - overAt : 0; },
+  get overReason() { return overReason; },
+  get deathCause() { const d = DEATH_CAUSES[overReason] || DEATH_CAUSES.crash; return { key: overReason || '', label: d.label, tip: d.tip }; },
+  get deathCauses() { return Object.keys(DEATH_CAUSES).map(k => ({ key: k, label: DEATH_CAUSES[k].label, tip: DEATH_CAUSES[k].tip })); },
+  debugKill(key = 'crash') { die(DEATH_CAUSES[key] ? key : 'crash'); return overReason; },
   get tier() { return ride; },
   get tierName() { return TIERS[ride].name; },
   get maxRide() { return maxRide; },
