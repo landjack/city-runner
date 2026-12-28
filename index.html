@@ -1313,6 +1313,12 @@ function addTok(x, y, sky = false) { tokens.push({ x, y, got: false, ph: Math.ra
    新放一件时如果左右 SKY_GAP 内已经有没吃掉的高空道具（含待吃的空投件、座驾兑换、无人驾驶车），
    就顺移到最靠右那件右边，保证两件之间留出间距、不会挨太近或叠在一起 */
 const SKY_GAP = 210;
+/* 高空道具统一尺寸：吸铁石 / 弹射背包 / 座驾兑换 / 无人驾驶车都是二段跳才够得到的，图标本体最长边统一 60px，
+   光晕 / 旋转虚线环 / 环绕小星 / 下方名称共用同一套半径（原先无人驾驶车 140×74，比其它 34~46px 大出一大截） */
+const SKY_ICON = 60, SKY_GLOW = 56, SKY_RING = 36, SKY_STAR_X = 42, SKY_STAR_Y = 16, SKY_LABEL_DY = 50;
+/* 座驾兑换四档图标（滑板 19×29 / 自行车 24×18 / 摩托 34×24 / 汽车 30×16，1x 实测）按最长边缩放到 SKY_ICON，并把视觉中心对到 0,0 */
+const SKY_VEH_SCALE = [SKY_ICON / 29, SKY_ICON / 28, SKY_ICON / 34, SKY_ICON / 27];
+const SKY_VEH_CTR = [[0, -3], [-1.5, -0.5], [0.5, -0.5], [-0.5, 1.5]];
 function skyClearX(x) {
   for (let k = 0; k < 8; k++) {
     let bump = null;
@@ -5574,29 +5580,30 @@ function drawVehOffer(offer, sx) {
   const tier = offer.tier;
   // 光晕（车越高级越偏暖金）
   const col = tier === 3 ? ['255,196,110', '255,150,80'] : tier === 2 ? ['255,218,146', '255,176,96'] : ['214,242,255', '150,220,255'];
-  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 50);
+  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, SKY_GLOW);
   glow.addColorStop(0, `rgba(${col[0]},.58)`); glow.addColorStop(0.55, `rgba(${col[1]},.2)`); glow.addColorStop(1, `rgba(${col[1]},0)`);
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, 50, 0, TAU); ctx.fill();
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, SKY_GLOW, 0, TAU); ctx.fill();
   // 旋转虚线环
   ctx.save(); ctx.translate(sx, cy);
   ctx.strokeStyle = 'rgba(255,248,220,.9)'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 7]); ctx.lineDashOffset = -time * 34;
-  ctx.beginPath(); ctx.arc(0, 0, 28 + Math.sin(time * 3.4 + offer.ph) * 1.8, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, SKY_RING + Math.sin(time * 3.4 + offer.ph) * 1.8, 0, TAU); ctx.stroke();
   ctx.restore();
   // 闪烁小星
   for (let i = 0; i < 3; i++) {
     const a = time * 2 + offer.ph + i * TAU / 3;
     const sp = 0.5 + 0.5 * Math.sin(time * 7 + i * 2.2 + offer.ph);
-    drawSparkle(sx + Math.cos(a) * 33, cy + Math.sin(a) * 12, 3.2 * sp + 1, '#fff6d8');
+    drawSparkle(sx + Math.cos(a) * SKY_STAR_X, cy + Math.sin(a) * SKY_STAR_Y, 3.2 * sp + 1, '#fff6d8');
   }
-  // 座驾本体
-  ctx.save(); ctx.translate(sx, cy); ctx.scale(1.32, 1.32);
-  drawRideIcon(tier, 0, 0, charId, outfit);
+  // 座驾本体：四档统一到 SKY_ICON 大小（视觉中心对齐 cy）
+  const vk = SKY_VEH_SCALE[tier], vc = SKY_VEH_CTR[tier];
+  ctx.save(); ctx.translate(sx, cy); ctx.scale(vk, vk);
+  drawRideIcon(tier, -vc[0], -vc[1], charId, outfit);
   ctx.restore();
   // 交通工具不标注「二段跳」：只保留右侧价签（-25金币 / -50金币 / -100金币）
   const label = offer.label || vehLabel(tier);
   ctx.font = `900 12.5px ${FONT}`;
   const tw = ctx.measureText(label).width;
-  const bw = tw + 28, bh = 23, bx = sx + 30, by = cy - bh / 2;
+  const bw = tw + 28, bh = 23, bx = sx + 44, by = cy - bh / 2;
   drawPill(bx, by, bw, bh, 'rgba(9,42,54,.84)', '#ffd23f', 1.5);
   drawCoinIcon(bx + 12, cy, 6.4);
   text(label, bx + 21, cy + 1, 12.5, '#ffe16a', 'left', 900);
@@ -5689,29 +5696,31 @@ function drawAutoCar(spin = 0.4, sensorOn = true) {
 /* 高空无人驾驶车兑换道具：青色光晕 + 旋转虚线环 + 星 + 无人车 + 上方「自动避障 8 秒」小标 + 右侧「-150金币」价签 */
 function drawAutoOffer(offer, sx) {
   const cy = offer.y + Math.sin(time * 2.6 + offer.ph) * 3.5;
-  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 58);
+  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, SKY_GLOW);
   glow.addColorStop(0, 'rgba(126,240,255,.62)');
   glow.addColorStop(0.55, 'rgba(80,205,255,.24)');
   glow.addColorStop(1, 'rgba(80,205,255,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, 58, 0, TAU); ctx.fill();
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, SKY_GLOW, 0, TAU); ctx.fill();
   ctx.save(); ctx.translate(sx, cy);
   ctx.strokeStyle = 'rgba(214,251,255,.92)'; ctx.lineWidth = 2.2;
   ctx.setLineDash([6, 7]); ctx.lineDashOffset = -time * 34;
-  ctx.beginPath(); ctx.arc(0, 0, 31 + Math.sin(time * 3.4 + offer.ph) * 1.8, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, SKY_RING + Math.sin(time * 3.4 + offer.ph) * 1.8, 0, TAU); ctx.stroke();
   ctx.restore();
-  for (let i = 0; i < 4; i++) {
-    const a = time * 2 + offer.ph + i * TAU / 4;
+  for (let i = 0; i < 3; i++) {
+    const a = time * 2 + offer.ph + i * TAU / 3;
     const sp = 0.5 + 0.5 * Math.sin(time * 7 + i * 2.2 + offer.ph);
-    drawSparkle(sx + Math.cos(a) * 37, cy + Math.sin(a) * 15, 3.2 * sp + 1, i % 2 ? '#fff6d8' : '#c9fbff');
+    drawSparkle(sx + Math.cos(a) * SKY_STAR_X, cy + Math.sin(a) * SKY_STAR_Y, 3.2 * sp + 1, i % 2 ? '#fff6d8' : '#c9fbff');
   }
-  ctx.save(); ctx.translate(sx, cy); ctx.scale(1.32, 1.32);
+  // 无人车本体：和吸铁石 / 弹射背包 / 座驾兑换统一大小 —— 车身含影子 1x 实测 89×56（中心 0.5,-22），按最长边缩到 SKY_ICON
+  const ak = SKY_ICON / 89;
+  ctx.save(); ctx.translate(sx - 0.5 * ak, cy + 22 * ak); ctx.scale(ak, ak);
   drawAutoCar(0.4, true);
   ctx.restore();
   // 上方「自动避障 8 秒」小标
   const tag = `自动避障 ${AUTO_DUR} 秒`;
   ctx.font = `900 10.5px ${FONT}`;
   const tw0 = ctx.measureText(tag).width;
-  const bw0 = tw0 + 22, bx0 = sx - bw0 + 26, by0 = cy - 80;
+  const bw0 = tw0 + 22, bx0 = sx - bw0 / 2, by0 = cy - 70;
   drawPill(bx0, by0, bw0, 21, 'rgba(7,34,52,.86)', 'rgba(126,240,255,.9)', 1.3);
   ctx.fillStyle = AUTO_CYAN; ctx.beginPath(); ctx.arc(bx0 + 10, by0 + 10.5, 3.2, 0, TAU); ctx.fill();
   text(tag, bx0 + 17, by0 + 11, 10.5, '#dcfbff', 'left', 800);
@@ -6603,7 +6612,7 @@ function drawDropMarker(sx, kind, ph) {
   // 垂直虚线：把高空道具和落点连起来
   ctx.strokeStyle = `rgba(${col},${(0.3 + 0.18 * pulse).toFixed(3)})`;
   ctx.lineWidth = 1.6; ctx.setLineDash([4, 7]); ctx.lineDashOffset = -time * 30;
-  ctx.beginPath(); ctx.moveTo(sx, 412); ctx.lineTo(sx, gy - 14); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(sx, 442); ctx.lineTo(sx, gy - 14); ctx.stroke();
   ctx.setLineDash([]);
   // 落点脉冲圈（路面椭圆，呼吸 + 向外扩散的第二圈）
   ctx.fillStyle = `rgba(${col},.2)`;
@@ -6623,24 +6632,24 @@ function drawDropMarker(sx, kind, ph) {
 function drawMagnetPickup(sx, y, ph) {
   const cy = y + Math.sin(time * 2.6 + ph) * 3.5;
   // 光晕
-  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 48);
+  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, SKY_GLOW);
   glow.addColorStop(0, 'rgba(170,232,255,.58)'); glow.addColorStop(0.55, 'rgba(120,210,255,.2)'); glow.addColorStop(1, 'rgba(120,210,255,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, 48, 0, TAU); ctx.fill();
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, SKY_GLOW, 0, TAU); ctx.fill();
   // 旋转虚线磁力环
   ctx.save(); ctx.translate(sx, cy);
   ctx.strokeStyle = 'rgba(214,246,255,.9)'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 7]); ctx.lineDashOffset = -time * 38;
-  ctx.beginPath(); ctx.arc(0, 0, 27 + Math.sin(time * 3.4 + ph) * 1.8, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, SKY_RING + Math.sin(time * 3.4 + ph) * 1.8, 0, TAU); ctx.stroke();
   ctx.restore();
   // 闪烁小星
   for (let i = 0; i < 3; i++) {
     const a = time * 2 + ph + i * TAU / 3;
     const sp = 0.5 + 0.5 * Math.sin(time * 7 + i * 2.2 + ph);
-    drawSparkle(sx + Math.cos(a) * 32, cy + Math.sin(a) * 12, 3.2 * sp + 1, '#dff6ff');
+    drawSparkle(sx + Math.cos(a) * SKY_STAR_X, cy + Math.sin(a) * SKY_STAR_Y, 3.2 * sp + 1, '#dff6ff');
   }
-  // 磁铁本体
-  ctx.save(); ctx.translate(sx, cy); ctx.rotate(-0.2 + Math.sin(time * 2.2 + ph) * 0.1); drawMagnetIcon(0, 2, 1.12, 0); ctx.restore();
+  // 磁铁本体：1x 实测 38×36（含 -0.2 倾斜后约 40×39，中心 -0.5,2.5），按 SKY_ICON / 50 缩小并居中（实测约 49×47）
+  ctx.save(); ctx.translate(sx, cy); ctx.rotate(-0.2 + Math.sin(time * 2.2 + ph) * 0.1); drawMagnetIcon(0.5, -2.5, SKY_ICON / 50, 0); ctx.restore();
   // 提示：标注道具名称（不再标「二段跳」）
-  text('吸铁石', sx, cy + 34, 10, '#d9f4ff', 'center', 800, 'rgba(8,34,48,.7)', 2.6);
+  text('吸铁石', sx, cy + SKY_LABEL_DY, 10, '#d9f4ff', 'center', 800, 'rgba(8,34,48,.7)', 2.6);
 }
 /* 弹射背包图标：双气罐 + 主罐 + 腰线 + 喷口 + 尾焰（道具 / HUD / 角色背包通用） */
 function drawJetpackIcon(x, y, s, rot = 0) {
@@ -6679,21 +6688,22 @@ function drawJetpackIcon(x, y, s, rot = 0) {
 /* 空中的弹射背包道具：暖色光晕 + 旋转虚线环 + 闪烁星 + 背包本体（下方标注名称「弹射背包」） */
 function drawJetpackPickup(sx, y, ph) {
   const cy = y + Math.sin(time * 2.6 + ph) * 3.5;
-  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, 48);
+  const glow = ctx.createRadialGradient(sx, cy, 5, sx, cy, SKY_GLOW);
   glow.addColorStop(0, 'rgba(255,214,130,.58)'); glow.addColorStop(0.55, 'rgba(255,168,90,.2)'); glow.addColorStop(1, 'rgba(255,168,90,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, 48, 0, TAU); ctx.fill();
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, cy, SKY_GLOW, 0, TAU); ctx.fill();
   ctx.save(); ctx.translate(sx, cy);
   ctx.strokeStyle = 'rgba(255,236,196,.9)'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 7]); ctx.lineDashOffset = time * 38;
-  ctx.beginPath(); ctx.arc(0, 0, 27 + Math.sin(time * 3.4 + ph) * 1.8, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, SKY_RING + Math.sin(time * 3.4 + ph) * 1.8, 0, TAU); ctx.stroke();
   ctx.restore();
   for (let i = 0; i < 3; i++) {
     const a = time * 2 + ph + i * TAU / 3;
     const sp = 0.5 + 0.5 * Math.sin(time * 7 + i * 2.2 + ph);
-    drawSparkle(sx + Math.cos(a) * 32, cy + Math.sin(a) * 12, 3.2 * sp + 1, '#fff1d0');
+    drawSparkle(sx + Math.cos(a) * SKY_STAR_X, cy + Math.sin(a) * SKY_STAR_Y, 3.2 * sp + 1, '#fff1d0');
   }
-  ctx.save(); ctx.translate(sx, cy - 3); ctx.rotate(0.16 + Math.sin(time * 2.2 + ph) * 0.1); drawJetpackIcon(0, 0, 1.02, 0); ctx.restore();
+  // 背包本体：1x 实测 32×42（中心 -0.5,2.5，含尾焰），按最长边放大到 SKY_ICON 并居中
+  ctx.save(); ctx.translate(sx, cy); ctx.rotate(0.16 + Math.sin(time * 2.2 + ph) * 0.1); drawJetpackIcon(0.5, -2.5, SKY_ICON / 42, 0); ctx.restore();
   // 提示：标注道具名称（不再标「二段跳」）
-  text('弹射背包', sx, cy + 36, 10, '#fff1d6', 'center', 800, 'rgba(48,24,8,.7)', 2.6);
+  text('弹射背包', sx, cy + SKY_LABEL_DY, 10, '#fff1d6', 'center', 800, 'rgba(48,24,8,.7)', 2.6);
 }
 function drawCoin(x, y, ph, mag = 0) {
   const yy = y + Math.sin(ph) * 3;
@@ -7206,7 +7216,7 @@ function render() {
     for (const pw of powerups) {
       if (pw.got) continue;
       const sx = pw.x - scrollX;
-      if (sx < xl - 50 || sx > xr + 40) continue;
+      if (sx < xl - 70 || sx > xr + 60) continue;
       if (pw.drop) drawDropMarker(sx, pw.kind, pw.ph);
       if (pw.kind === 'jet') drawJetpackPickup(sx, pw.y, pw.ph);
       else drawMagnetPickup(sx, pw.y, pw.ph);
@@ -7214,12 +7224,12 @@ function render() {
     // 高空座驾兑换道具（带价签：-25金币 / -50金币 / -100金币）
     if (vehOffer) {
       const sx = vehOffer.x - scrollX;
-      if (sx > xl - 80 && sx < xr + 90) drawVehOffer(vehOffer, sx);
+      if (sx > xl - 80 && sx < xr + 110) drawVehOffer(vehOffer, sx);
     }
     // 高空无人驾驶车兑换道具（200 金币 / 自动避障 8 秒）
     if (autoOffer) {
       const sx = autoOffer.x - scrollX;
-      if (sx > xl - 80 && sx < xr + 90) drawAutoOffer(autoOffer, sx);
+      if (sx > xl - 80 && sx < xr + 110) drawAutoOffer(autoOffer, sx);
     }
     // 被撞飞的座驾
     for (const w of wrecks) drawWreck(w);
