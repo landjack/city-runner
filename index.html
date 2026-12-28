@@ -1001,19 +1001,27 @@ function planeReset() {
 if (!WEATHER_MAP[store.weather]) store.weather = 'sunny';
 let weatherId = store.weather;
 let weather = WEATHER_MAP[weatherId];
-/* 局内天气随机变化：首次变天提前到 18–25 秒；之后每种天气至少保持约 30 秒（随机 30–44 秒），不连续重复同一种；
+/* 局内天气随机变化：每种天气（含开局第一次变天）都至少保持 30 秒，随机 30–44 秒；
+   6 种天气洗成一副「牌堆」逐个出现 —— 当前天气之外的其余 5 种各出一次才算一轮，一轮内不会重复，
+   六种都出现过之后才可能再遇到同一种（新手选天气会把它从牌堆里剔除）；
    切换时用 5.5 秒平滑过渡（天空 / 云 / 雨 / 雾 / 风 / 积水 / 倍率 / 拖速都按比例渐变，不再瞬变） */
 const WEATHER_HOLD_MIN = 30, WEATHER_HOLD_MAX = 44;
-const WEATHER_FIRST_MIN = 18, WEATHER_FIRST_MAX = 25;
+const WEATHER_FIRST_MIN = 30, WEATHER_FIRST_MAX = 44;
 const WEATHER_FADE = 5.5;
 let weatherHold = rand(WEATHER_FIRST_MIN, WEATHER_FIRST_MAX);
+let weatherDeck = [], weatherDeckFresh = true;
 let weatherLocked = false, weatherChanges = 0;
 let weatherNotice = { text: '', t: 0 };
 let weatherFrom = null, weatherTo = null, weatherCur = null, weatherMix = 1, weatherThunder = false;
 const stormFx = { flash: 0, bolt: 0, seed: 1, nextBolt: 2.4 };
 
-/* 地震天地面裂缝：宽 130–150 px（滑板单跳约 173 px 勉强能过、二段跳从容），掉下去直接结束本局 */
+/* 地震天地面裂缝：常规 130–150 px（滑板单跳约 174 px 勉强能过、二段跳从容）；部分槽位生成宽缝 254–272 px
+   （滑板 228–300 px/s 单跳都跨不过去，必须二段跳：起步二段跳可从 254 提前约 40 px 起跳、272 也过得去）；
+   掉下去直接结束本局 */
 const PIT_W_MIN = 130, PIT_W_MAX = 150, PIT_EDGE = 6, PIT_CHANCE = 0.55, PIT_FIRST_T = 1.6;
+const PIT_WIDE_MIN = 254, PIT_WIDE_MAX = 272, PIT_WIDE_CHANCE = 0.34;
+/* 地震专属路障：落石堆 rock（58×50）、碎石带 rubble（108×26，硬障碍滑不过也撞不开）；地震天静态槽按概率换成岩石组合 */
+const QUAKE_ROCK_CHANCE = 0.5;
 let pits = [], pitFirstPending = false, quakeWasOn = false;
 let falling = false, fallT = 0, pitGrace = false;
 
@@ -1125,8 +1133,8 @@ function refreshMissionsAfterRun() {
 }
 
 /* ---------- 关卡生成 ---------- */
-const OB_W = { bar: 48, sign: 76, cone: 46, sweeper: 70 };
-const OB_H = { bar: 44, sign: 88, cone: 28, sweeper: 50 };
+const OB_W = { bar: 48, sign: 76, cone: 46, sweeper: 70, rock: 58, rubble: 108 };
+const OB_H = { bar: 44, sign: 88, cone: 28, sweeper: 50, rock: 50, rubble: 26 };
 let obSeq = 0;
 function addOb(type, x) {
   const w = OB_W[type] || 48, h = OB_H[type] || 44;
@@ -1302,6 +1310,8 @@ function spawnJam(sp, x) {
 }
 function obRect(ob) {
   if (ob.type === 'bar') return { x: ob.x + 3, y: GROUND - 43, w: ob.w - 6, h: 41 };
+  if (ob.type === 'rock') return { x: ob.x + 4, y: GROUND - 48, w: ob.w - 8, h: 46 };
+  if (ob.type === 'rubble') return { x: ob.x + 4, y: GROUND - 24, w: ob.w - 8, h: 22 };
   if (ob.type === 'cone') return { x: ob.x + 4, y: GROUND - 27, w: ob.w - 8, h: 25 };
   if (ob.type === 'sweeper') return { x: ob.x + 5, y: GROUND - 47, w: ob.w - 10, h: 45 };
   if (ob.type === 'debris') return { x: ob.x + 5, y: ob.y + 2, w: ob.w - 10, h: ob.h - 4 };
@@ -1484,17 +1494,48 @@ function pitAt(wx) {
   for (const p of pits) if (wx > p.x + PIT_EDGE && wx < p.x + p.w - PIT_EDGE) return p;
   return null;
 }
-function spawnPit(x) {
-  const w = Math.round(rand(PIT_W_MIN, PIT_W_MAX));
-  const p = { x, w, seed: Math.random() * 10, ph: Math.random() * TAU };
+function spawnPit(x, forceNarrow = false) {
+  // 宽缝：单跳跨不过去，必须二段跳；首道缝强制窄缝，给玩家反应与教学时间
+  const wide = !forceNarrow && Math.random() < PIT_WIDE_CHANCE;
+  const w = Math.round(wide ? rand(PIT_WIDE_MIN, PIT_WIDE_MAX) : rand(PIT_W_MIN, PIT_W_MAX));
+  const p = { x, w, wide, seed: Math.random() * 10, ph: Math.random() * TAU };
   pits.push(p);
-  // 裂缝上空 2–3 枚弧线金币：提示跳跃轨迹
-  const n = w >= 142 ? 3 : 2;
+  // 裂缝上空弧线金币：提示跳跃轨迹（宽缝 4 枚、弧更高，提示要二段跳）
+  const n = wide ? 4 : (w >= 142 ? 3 : 2);
+  const peak = wide ? 76 : 48;
   for (let i = 0; i < n; i++) {
     const t = (i + 1) / (n + 1);
-    addTok(x + w * t, GROUND - 56 - Math.sin(t * Math.PI) * 48);
+    addTok(x + w * t, GROUND - 56 - Math.sin(t * Math.PI) * peak);
   }
   return p;
+}
+/* 地震专属路障组合：落石堆 / 碎石带 / 双落石堆（二段跳）/ 落石堆 + 碎石带 / 落石堆 + 路障 */
+const QUAKE_PATTERNS = ['rock', 'rock', 'rubble', 'rubble', 'rockRock', 'rockRubble', 'rockBar'];
+function spawnQuakePattern(x) {
+  const sp = curSpeed();
+  const kind = QUAKE_PATTERNS[(Math.random() * QUAKE_PATTERNS.length) | 0];
+  let endX = x;
+  if (kind === 'rock') {
+    addOb('rock', x); endX = x + 58;
+    addArc(x + 29, 36, GROUND - 100, 66, 4);
+  } else if (kind === 'rubble') {
+    addOb('rubble', x); endX = x + 108;
+    addArc(x + 54, 50, GROUND - 82, 54, 5);
+  } else if (kind === 'rockRock') {
+    addOb('rock', x); addOb('rock', x + 106); endX = x + 164;
+    addArc(x + 82, 84, GROUND - 100, 70, 6);
+  } else if (kind === 'rockRubble') {
+    addOb('rock', x); endX = x + 58;
+    const rx = x + Math.max(300, sp * 0.96);
+    addOb('rubble', rx); endX = rx + 108;
+    addArc(rx + 54, 50, GROUND - 82, 54, 5);
+  } else {
+    addOb('rock', x); endX = x + 58;
+    const bx = x + Math.max(300, sp * 0.96);
+    addOb('bar', bx); endX = bx + 48;
+    addArc(bx + 24, 34, GROUND - 94, 62, 4);
+  }
+  return endX;
 }
 function pitFallReady() {
   return state === 'playing' && !falling && jetT <= 0 && autoRideT <= 0 && hitInv <= 0 && landGuard <= 0 && !airGuard;
@@ -1516,12 +1557,17 @@ function fillWorld() {
     else if (eventId === 'sprint') gapMul = 1.5;
     const rest = Math.max(150, sp * gapFactor() * gapMul) + rand(0, 60);
     if (quakeOn) {
-      // 地震天：车辆 / 行人 / 长障碍都不刷；槽位按概率变成地缝，首道保底且至少留 PIT_FIRST_T 秒反应
+      // 地震天：车辆 / 行人 / 长障碍都不刷；槽位按概率变成地缝（首道保底窄缝、至少留 PIT_FIRST_T 秒反应，之后部分槽位生成宽缝），
+      // 其余静态槽再按 QUAKE_ROCK_CHANCE 换成岩石组合（落石堆 / 碎石带），剩下的才走普通静态障碍
       if (pitFirstPending || Math.random() < PIT_CHANCE) {
-        const at = pitFirstPending ? Math.max(nextSpawnX, scrollX + PX + sp * PIT_FIRST_T) : nextSpawnX;
+        const wasFirst = pitFirstPending;
+        const at = wasFirst ? Math.max(nextSpawnX, scrollX + PX + sp * PIT_FIRST_T) : nextSpawnX;
         pitFirstPending = false;
-        const pit = spawnPit(at);
+        const pit = spawnPit(at, wasFirst);
         nextSpawnX = at + pit.w + Math.max(rest, sp * 1.08 + 60);
+      } else if (Math.random() < QUAKE_ROCK_CHANCE) {
+        const endX = spawnQuakePattern(nextSpawnX);
+        nextSpawnX = endX + rest;
       } else {
         const endX = spawnPattern(nextSpawnX);
         nextSpawnX = endX + rest;
@@ -1578,7 +1624,11 @@ function resetRun() {
   sliding = false; slideHeld = false; keySlide = false; slideIds.clear();
   shake = 0; overAt = 0; overReason = ''; newBest = false; jumpFlash = 0; landFlash = 0; hintTimer = 4.8; newSkinName = '';
   applyWeather(WEATHER_MAP[store.weather] ? store.weather : 'sunny', true);
-  weatherHold = rand(WEATHER_FIRST_MIN, WEATHER_FIRST_MAX);   // 新开一局：首次变天提前到 18–25 秒（之后仍 30–44 秒）
+  weatherHold = rand(WEATHER_FIRST_MIN, WEATHER_FIRST_MAX);   // 新开一局：首次变天同样 30–44 秒（至少 30 秒）
+  weatherDeck = []; weatherDeckFresh = true;                   // 重新洗一副天气牌堆（第一轮先出其余 5 种）
+  // 开局就是地震：首道缝立即纳入保底（强制窄缝 + 至少 PIT_FIRST_T 秒反应），不等第一帧 update 的天气边沿
+  quakeWasOn = (weather.quake || 0) >= 0.5;
+  pitFirstPending = quakeWasOn;
   weatherNotice = { text: '', t: 0 };
   unlockedBefore = SKINS.filter((s, i) => skinUnlocked(i)).length;
   // 开场引导：三枚金币
@@ -1682,6 +1732,8 @@ const DEATH_CAUSES = {
   ebike:   { label: '被外卖车撞倒', tip: '外卖车：提前起跳，从车把上方越过' },
   car:     { label: '被汽车撞倒', tip: '汽车：提前起跳，从车顶上方越过' },
   debris:  { label: '被台风杂物砸到', tip: '杂物：低空按住「滑」钻过，高的跳过去' },
+  rock:    { label: '被落石堆撞倒', tip: '落石堆：提前起跳，成堆的用二段跳' },
+  rubble:  { label: '撞上塌落的碎石', tip: '碎石带：提前起跳从上方跨过，滑铲钻不过' },
   pit:     { label: '掉进地震裂缝', tip: '地震天：看到裂缝提前起跳，宽缝在最高点接二段跳' },
   crash:   { label: '摔倒在路上', tip: '看准障碍再起跳，空中可用二段跳' }
 };
@@ -1891,7 +1943,7 @@ function autoWantSlide() {
   // 招牌前面若有更近的跳跃障碍（路障 / 雪糕筒 / 清扫车 / 长龙 / 杂物 / 人车），先跳过去，不急于压低
   for (const ob of obstacles) {
     if (ob.passed || ob.smashed || ob.ghosted) continue;
-    const jumpOb = ob.type === 'bar' || ob.type === 'cone' || ob.type === 'sweeper' || ob.type === 'jam' || ob.type === 'debris' || ob.type === 'mover';
+    const jumpOb = ob.type === 'bar' || ob.type === 'cone' || ob.type === 'sweeper' || ob.type === 'jam' || ob.type === 'debris' || ob.type === 'mover' || ob.type === 'rock' || ob.type === 'rubble';
     if (jumpOb && ob.x + ob.w > px + 4 && ob.x < ns.x - 2) return false;
   }
   return true;
@@ -3749,8 +3801,9 @@ function drawPit(sx, w, p) {
   fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(1, 'rgba(0,0,0,.85)');
   ctx.fillStyle = fg; ctx.fillRect(sx, top + 70, w, 250);
   ctx.restore();
+  const big = w >= 250;   // 宽缝：崩裂更厉害
   // 坑口崩裂的碎块 + 向外延伸的裂纹
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < (big ? 6 : 3); i++) {
     const right = i % 2 === 0;
     const bw = 6 + rnd(i + 12) * 8, bh = 5 + rnd(i + 14) * 7;
     const bx = right ? sx + w - 3 : sx - bw + 3;
@@ -3759,8 +3812,8 @@ function drawPit(sx, w, p) {
     ctx.fillStyle = 'rgba(58,41,26,.85)'; ctx.fill();
   }
   ctx.strokeStyle = 'rgba(26,18,10,.72)'; ctx.lineWidth = 2;
-  for (let i = 0; i < 4; i++) {
-    const left = i < 2;
+  for (let i = 0; i < (big ? 8 : 4); i++) {
+    const left = i < (big ? 4 : 2);
     const y0 = top + 2 + (i % 2) * 9;
     const x0 = left ? sx + 2 : sx + w - 2;
     const dir = left ? -1 : 1;
@@ -3773,13 +3826,13 @@ function drawPit(sx, w, p) {
   }
   // 坑里露出的断钢筋
   ctx.strokeStyle = 'rgba(150,118,82,.6)'; ctx.lineWidth = 1.8;
-  for (let i = 0; i < 2; i++) {
-    const bx = sx + w * (0.25 + i * 0.45) + (rnd(i + 70) - 0.5) * 20;
+  for (let i = 0; i < (big ? 4 : 2); i++) {
+    const bx = sx + w * (big ? (0.12 + i * 0.26) : (0.25 + i * 0.45)) + (rnd(i + 70) - 0.5) * 20;
     const by = top + 10 + rnd(i + 72) * 14;
     ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(bx + 5, by + 9, bx - 3 + i * 5, by + 18 + i * 4); ctx.stroke();
   }
   // 坑口浮尘（时间驱动）
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < (big ? 9 : 5); i++) {
     const ph = (time * 0.55 + i * 0.21 + seed) % 1;
     const dx = sx + w * (0.12 + rnd(i + 80) * 0.76);
     const dy = top - 4 - ph * 26;
@@ -6017,6 +6070,168 @@ function drawBarObstacle(ob, sx) {
     ctx.beginPath(); ctx.arc(sx0, ty - 4.8, 3.7, 0, TAU); ctx.fill(); ctx.stroke();
   }
 }
+/* 地震专属路障：落石堆（58×50；两种造型 —— 0 落石堆 / 1 断裂水泥梁 + 钢筋） */
+function drawRockObstacle(ob, sx) {
+  const x = sx, base = GROUND;
+  const kind = Math.floor(ob.seed) % 2;
+  const rnd = (i) => { const v = Math.sin((ob.seed + 1) * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(10,30,30,.16)';
+  ctx.beginPath(); ctx.ellipse(x + 30, base - 1.5, 29, 4.2, 0, 0, TAU); ctx.fill();
+  if (kind === 0) {
+    // 落石堆：底下两块大岩、上面压一块，两侧散小碎石
+    const rocks = [
+      { cx: x + 16, by: base - 1, w: 29, h: 23, tone: 0 },
+      { cx: x + 42, by: base - 1, w: 27, h: 21, tone: 1 },
+      { cx: x + 30, by: base - 20, w: 25, h: 22, tone: 0 },
+      { cx: x + 7, by: base - 2, w: 11, h: 9, tone: 1 },
+      { cx: x + 53, by: base - 2, w: 10, h: 8, tone: 0 }
+    ];
+    const PAL = [
+      { f: '#8c8578', hi: '#b8ae9c', lo: '#625c52', ln: '#2b2620' },
+      { f: '#7b756a', hi: '#a69e8d', lo: '#565047', ln: '#26221d' }
+    ];
+    for (const r of rocks) {
+      const p = PAL[r.tone], hw = r.w / 2, top = r.by - r.h;
+      ctx.beginPath();
+      ctx.moveTo(r.cx - hw, r.by);
+      ctx.lineTo(r.cx - hw * 0.86, r.by - r.h * 0.46);
+      ctx.lineTo(r.cx - hw * 0.42, top + r.h * 0.1);
+      ctx.lineTo(r.cx + hw * 0.16, top);
+      ctx.lineTo(r.cx + hw * 0.72, r.by - r.h * 0.38);
+      ctx.lineTo(r.cx + hw, r.by);
+      ctx.closePath();
+      ctx.fillStyle = p.f; ctx.fill();
+      ctx.strokeStyle = p.ln; ctx.lineWidth = 2; ctx.stroke();
+      // 受光面（左上）
+      ctx.beginPath();
+      ctx.moveTo(r.cx - hw * 0.8, r.by - r.h * 0.44);
+      ctx.lineTo(r.cx - hw * 0.4, top + r.h * 0.14);
+      ctx.lineTo(r.cx + hw * 0.08, top + r.h * 0.08);
+      ctx.lineTo(r.cx - hw * 0.08, r.by - r.h * 0.5);
+      ctx.closePath();
+      ctx.fillStyle = p.hi; ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1;
+      // 暗面（右下）
+      ctx.beginPath();
+      ctx.moveTo(r.cx + hw * 0.18, top + r.h * 0.7);
+      ctx.lineTo(r.cx + hw * 0.7, r.by - r.h * 0.36);
+      ctx.lineTo(r.cx + hw, r.by);
+      ctx.lineTo(r.cx + hw * 0.34, r.by);
+      ctx.closePath();
+      ctx.fillStyle = p.lo; ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1;
+      // 裂纹
+      ctx.strokeStyle = 'rgba(38,34,29,.55)'; ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(r.cx - hw * 0.1, top + r.h * 0.24);
+      ctx.lineTo(r.cx + hw * 0.08, r.by - r.h * 0.44);
+      ctx.lineTo(r.cx - hw * 0.02, r.by - r.h * 0.16);
+      ctx.stroke();
+    }
+    // 顶部浮尘 / 砂粒
+    ctx.fillStyle = 'rgba(214,198,164,.8)';
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath(); ctx.arc(x + 14 + rnd(i + 3) * 32, base - 43 - rnd(i + 9) * 4, 1.5 + rnd(i + 5) * 1.2, 0, TAU); ctx.fill();
+    }
+  } else {
+    // 断裂水泥梁：斜倒的混凝土梁 + 断口弯出的钢筋 + 压在上头的碎块与底部碎石
+    ctx.save();
+    ctx.translate(x + 20, base - 12);
+    ctx.rotate(-0.62);
+    ctx.fillStyle = '#a39f94'; ctx.strokeStyle = '#2b2620'; ctx.lineWidth = 2;
+    roundRectPath(-6, -9, 50, 18, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    roundRectPath(-4, -7, 46, 5, 2.5); ctx.fill();
+    ctx.fillStyle = 'rgba(43,38,32,.28)';
+    roundRectPath(-5, 2, 48, 5, 2.5); ctx.fill();
+    ctx.fillStyle = '#77736a';
+    ctx.beginPath(); ctx.ellipse(44, 0, 3.6, 8.6, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+    // 断口露出的钢筋
+    ctx.strokeStyle = '#8c5a3c'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(x + 48, base - 30); ctx.quadraticCurveTo(x + 56, base - 42, x + 50, base - 48); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 52, base - 24); ctx.quadraticCurveTo(x + 59, base - 32, x + 55, base - 40); ctx.stroke();
+    // 压在梁上的碎块 + 底部碎石
+    const chunks = [
+      { cx: x + 22, by: base - 22, w: 22, h: 17 },
+      { cx: x + 43, by: base - 1, w: 15, h: 13 },
+      { cx: x + 7, by: base - 1, w: 13, h: 12 },
+      { cx: x + 54, by: base - 1, w: 8, h: 7 }
+    ];
+    for (const r of chunks) {
+      const hw = r.w / 2, top = r.by - r.h;
+      ctx.beginPath();
+      ctx.moveTo(r.cx - hw, r.by);
+      ctx.lineTo(r.cx - hw * 0.7, top + r.h * 0.2);
+      ctx.lineTo(r.cx + hw * 0.1, top);
+      ctx.lineTo(r.cx + hw * 0.86, r.by - r.h * 0.4);
+      ctx.lineTo(r.cx + hw, r.by);
+      ctx.closePath();
+      ctx.fillStyle = '#8c8578'; ctx.fill();
+      ctx.strokeStyle = '#2b2620'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(214,198,164,.8)';
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath(); ctx.arc(x + 12 + rnd(i + 3) * 36, base - 40 - rnd(i + 9) * 5, 1.4 + rnd(i + 5) * 1.1, 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+/* 地震专属路障：碎石带（108×26 —— 一片塌落的砖块与岩石碎片，硬障碍，必须跳过去） */
+function drawRubbleObstacle(ob, sx) {
+  const x = sx, base = GROUND;
+  const rnd = (i) => { const v = Math.sin((ob.seed + 1) * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(10,30,30,.16)';
+  ctx.beginPath(); ctx.ellipse(x + 54, base - 1.5, 55, 4.4, 0, 0, TAU); ctx.fill();
+  // 塌陷的土带
+  ctx.fillStyle = '#6a5a47';
+  ctx.beginPath();
+  ctx.moveTo(x + 2, base);
+  ctx.lineTo(x + 8, base - 6); ctx.lineTo(x + 20, base - 4); ctx.lineTo(x + 34, base - 8);
+  ctx.lineTo(x + 50, base - 5); ctx.lineTo(x + 66, base - 9); ctx.lineTo(x + 82, base - 5);
+  ctx.lineTo(x + 96, base - 7); ctx.lineTo(x + 106, base);
+  ctx.closePath(); ctx.fill();
+  // 一排碎石 / 砖块（岩灰 / 红砖 / 深灰 / 浅砂 循环）
+  const TONE = [
+    { f: '#9a9384', hi: '#c6bdaa', ln: '#2b2620' },
+    { f: '#b06a47', hi: '#d79877', ln: '#3a2318' },
+    { f: '#7f786c', hi: '#a7a091', ln: '#26221d' },
+    { f: '#c0b59f', hi: '#e0d7c4', ln: '#2e2922' }
+  ];
+  let px = x + 5;
+  const tone0 = Math.floor(ob.seed * 3) & 3;
+  for (let i = 0; i < 8; i++) {
+    const w = 9 + rnd(i) * 6, h = 10 + rnd(i + 20) * 12;
+    const cx = px + w / 2, by = base - 1 - rnd(i + 40) * 2;
+    const p = TONE[(i + tone0) & 3];
+    ctx.beginPath();
+    ctx.moveTo(cx - w * 0.5, by);
+    ctx.lineTo(cx - w * 0.42, by - h * 0.55);
+    ctx.lineTo(cx - w * 0.08, by - h);
+    ctx.lineTo(cx + w * 0.36, by - h * 0.8);
+    ctx.lineTo(cx + w * 0.5, by);
+    ctx.closePath();
+    ctx.fillStyle = p.f; ctx.fill();
+    ctx.strokeStyle = p.ln; ctx.lineWidth = 1.8; ctx.stroke();
+    // 顶面高光
+    ctx.beginPath();
+    ctx.moveTo(cx - w * 0.36, by - h * 0.58);
+    ctx.lineTo(cx - w * 0.06, by - h * 0.96);
+    ctx.lineTo(cx + w * 0.2, by - h * 0.82);
+    ctx.lineTo(cx - w * 0.06, by - h * 0.62);
+    ctx.closePath();
+    ctx.fillStyle = p.hi; ctx.globalAlpha = 0.5; ctx.fill(); ctx.globalAlpha = 1;
+    px += w - 1 + rnd(i + 60) * 2;
+  }
+  // 灰尘颗粒
+  ctx.fillStyle = 'rgba(214,198,164,.85)';
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath(); ctx.arc(x + 10 + rnd(i + 70) * 88, base - 14 - rnd(i + 80) * 10, 1.2 + rnd(i + 90), 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
 function drawCone(cx, base, sc, tilt = 0) {
   ctx.save(); ctx.translate(cx, base); ctx.rotate(tilt); ctx.scale(sc, sc);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -7276,7 +7491,7 @@ function drawMenu() {
   }
 
   // 天气（按风险从低到高排列，倍率越高通勤分越高）
-  text(`起始天气 · 当前 ${fmtMult(weather.mult)}${weather.drag ? ` · 积水拖速 ×${weather.drag.toFixed(2)}` : ''} · 首次变天 18–25 秒 · 之后 30–44 秒`, W / 2, 291, 10.5, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
+  text(`起始天气 · 当前 ${fmtMult(weather.mult)}${weather.drag ? ` · 积水拖速 ×${weather.drag.toFixed(2)}` : ''} · 每种天气至少 30 秒（30–44 秒）· 6 种轮完才重复`, W / 2, 291, 10.5, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
   for (const it of lay.weather) {
     const sel = it.id === weatherId;
     if (sel) {
@@ -7428,6 +7643,8 @@ function render() {
       if (sx + ob.w < xl - 90 || sx > xr) continue;
       if (ob.smashed) continue;
       if (ob.type === 'bar') drawBarObstacle(ob, sx);
+      else if (ob.type === 'rock') drawRockObstacle(ob, sx);
+      else if (ob.type === 'rubble') drawRubbleObstacle(ob, sx);
       else if (ob.type === 'cone') drawConeObstacle(ob, sx);
       else if (ob.type === 'sweeper') drawSweeperObstacle(ob, sx);
       else if (ob.type === 'debris') drawDebrisObstacle(ob, sx);
@@ -7719,10 +7936,26 @@ function applyWeather(id, resetHold = true, fade = 0) {
   if (resetHold) weatherHold = rand(WEATHER_HOLD_MIN, WEATHER_HOLD_MAX);
   return true;
 }
-/* 局内随机换天气：不重复当前天气；新天气保持 30–44 秒（首次变天由 resetRun 设为 18–25 秒），并用 5.5 秒渐变过去 */
+/* 局内随机换天气：6 种天气放进「牌堆」逐个抽 —— 每轮 6 种各出一次、轮内不重复，抽完一轮才重新洗牌（六种都玩过才可能再遇到同一种）；
+   开局 / 手选天气后的第一轮先抽「当前之外」的其余 5 种，保证不用完六种不会回到当前天气；每轮首张也不会和上一轮最后一张相同。
+   每种天气保持 30–44 秒（首次变天同样 30–44 秒），并用 5.5 秒渐变过去 */
+function refillWeatherDeck() {
+  let a = WEATHER_IDS.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const t = a[i]; a[i] = a[j]; a[j] = t; }
+  if (weatherDeckFresh) {
+    a = a.filter(id => id !== weatherId);
+    weatherDeckFresh = false;
+  } else if (a[0] === weatherId) {
+    const t = a[0]; a[0] = a[1]; a[1] = t;
+  }
+  weatherDeck = a;
+  return weatherDeck;
+}
 function switchWeatherRandom() {
-  const pool = WEATHER_IDS.filter(id => id !== weatherId);
-  const id = pool[(Math.random() * pool.length) | 0];
+  if (!weatherDeck.length) refillWeatherDeck();
+  let id = weatherDeck.shift();
+  while (id === weatherId && weatherDeck.length) id = weatherDeck.shift();
+  if (id === weatherId) { refillWeatherDeck(); id = weatherDeck.shift(); }
   const def = WEATHER_MAP[id];
   applyWeather(id, true, WEATHER_FADE);
   weatherChanges++;
@@ -7734,6 +7967,8 @@ function switchWeatherRandom() {
 function selectWeather(id) {
   if (!WEATHER_MAP[id] || id === weatherId) return;
   applyWeather(id, true);
+  weatherDeck = weatherDeck.filter(x => x !== id);   // 手动选过的天气视为本轮已出，牌堆里不再重复
+  if (!weatherDeck.length) weatherDeckFresh = true;   // 牌堆已抽空：下次重洗时先出其余 5 种，不立刻回到手选的这种
   store.weather = id;
   persist(); sfx('select');
   toastMsg(`${WEATHER_MAP[id].name} · 通勤分 ${fmtMult(WEATHER_MAP[id].mult)}${WEATHER_MAP[id].drag ? ` · 积水拖速 ×${WEATHER_MAP[id].drag.toFixed(2)}` : ''}${WEATHER_MAP[id].quake ? ' · 当心地面裂缝' : ''}`);
@@ -8055,9 +8290,10 @@ window.__game = {
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
   get debrisOn() { return (weather.debris || 0) > 0.5; },
-  get pitsState() { return { n: pits.length, list: pits.map(p => ({ x: +(p.x - scrollX).toFixed(1), w: p.w })), falling, fallT: +fallT.toFixed(2), pending: pitFirstPending, quakeOn: (weather.quake || 0) >= 0.5 }; },
-  get quakeSpec() { return { mult: WEATHER_MAP.quake.mult, pitMin: PIT_W_MIN, pitMax: PIT_W_MAX, edge: PIT_EDGE, chance: PIT_CHANCE, firstLead: PIT_FIRST_T }; },
-  debugPit(dx = 140, w = 140) { const p = { x: scrollX + PX + dx, w: clamp(w, 40, 260), seed: 1.7, ph: 0 }; pits.push(p); return { x: +(p.x - scrollX).toFixed(1), w: p.w }; },
+  get pitsState() { return { n: pits.length, list: pits.map(p => ({ x: +(p.x - scrollX).toFixed(1), w: p.w, wide: !!p.wide })), falling, fallT: +fallT.toFixed(2), pending: pitFirstPending, quakeOn: (weather.quake || 0) >= 0.5 }; },
+  get quakeSpec() { return { mult: WEATHER_MAP.quake.mult, pitMin: PIT_W_MIN, pitMax: PIT_W_MAX, edge: PIT_EDGE, chance: PIT_CHANCE, firstLead: PIT_FIRST_T, wideMin: PIT_WIDE_MIN, wideMax: PIT_WIDE_MAX, wideChance: PIT_WIDE_CHANCE, rockChance: QUAKE_ROCK_CHANCE }; },
+  debugPit(dx = 140, w = 140) { const ww = clamp(w, 40, 360); const p = { x: scrollX + PX + dx, w: ww, wide: ww >= 250, seed: 1.7, ph: 0 }; pits.push(p); return { x: +(p.x - scrollX).toFixed(1), w: p.w }; },
+  get weatherDeck() { return weatherDeck.slice(); },
   debugClearPits() { pits = []; pitFirstPending = false; falling = false; fallT = 0; return true; },
   get movers() { return obstacles.filter(o => o.type === 'mover').map(o => ({ x: +(o.x - scrollX).toFixed(1), mk: o.mk, dir: o.dir, vx: +o.vx.toFixed(1), passed: o.passed, w: o.w })); },
   get moverChance() { return +moverChance().toFixed(3); },
