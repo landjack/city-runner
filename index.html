@@ -500,13 +500,14 @@ function outfitFor(charId, skinIdx) {
   return charId === 'girl' && sk.girl ? Object.assign({}, sk, sk.girl) : sk;
 }
 
-/* 天气：晴天 / 大雾 / 暴雨(带闪电) / 小雨 / 台风 */
+/* 天气：晴天 / 大雾 / 暴雨(带闪电) / 小雨 / 台风 / 地震 */
 const WEATHERS = [
   { id: 'sunny', name: '晴天', mult: 1.0, skyMix: 0, sun: 1, lamp: 0, cloud: '#ffffff', cloudA: 1, cloudSpeed: 1, cloudDrift: 0, cloudScale: 1 },
   { id: 'drizzle', name: '小雨', mult: 1.15, skyTop: '#6f8a9d', skyBot: '#c5d2d5', skyMix: 0.6, sun: 0.16, lamp: 0.45, sunTint: '#f4f7ef', cloud: '#e8eff1', cloudA: 0.72, cloudSpeed: 1.15, cloudDrift: 8, cloudScale: 1.25, dark: 'rgba(16,34,48,.07)', rain: { n: 54, speed: 690, len: 12, alpha: 0.34, wind: -0.14, width: 1.25 }, splash: 0.55 },
   { id: 'fog', name: '大雾', mult: 1.25, skyTop: '#b6c5c8', skyBot: '#e3e8e3', skyMix: 0.76, sun: 0.22, lamp: 0.3, sunTint: '#fff1cd', cloud: '#ffffff', cloudA: 0.3, cloudSpeed: 0.55, cloudDrift: 3, cloudScale: 1.15, fog: 1 },
   { id: 'storm', name: '暴雨', mult: 1.4, skyTop: '#1b2838', skyBot: '#465b6c', skyMix: 0.83, sun: 0, lamp: 1, cloud: '#3a4858', cloudA: 0.86, cloudSpeed: 1.75, cloudDrift: 14, cloudScale: 1.2, stormCloud: '#344252', stormAlpha: 0.95, dark: 'rgba(8,20,34,.24)', rain: { n: 150, speed: 1180, len: 28, alpha: 0.52, wind: -0.3, width: 1.75 }, splash: 1, lightning: 1, drag: 0.88, wet: 1 },
-  { id: 'typhoon', name: '台风', mult: 1.5, skyTop: '#253746', skyBot: '#637981', skyMix: 0.78, sun: 0, lamp: 0.9, cloud: '#3d4e5b', cloudA: 0.9, cloudSpeed: 3.2, cloudDrift: 42, cloudScale: 1.3, stormCloud: '#364754', stormAlpha: 0.95, dark: 'rgba(8,22,34,.22)', rain: { n: 170, speed: 1520, len: 38, alpha: 0.5, wind: -0.78, width: 1.9 }, splash: 1, wind: 1, leaves: 1, debris: 1 }
+  { id: 'typhoon', name: '台风', mult: 1.5, skyTop: '#253746', skyBot: '#637981', skyMix: 0.78, sun: 0, lamp: 0.9, cloud: '#3d4e5b', cloudA: 0.9, cloudSpeed: 3.2, cloudDrift: 42, cloudScale: 1.3, stormCloud: '#364754', stormAlpha: 0.95, dark: 'rgba(8,22,34,.22)', rain: { n: 170, speed: 1520, len: 38, alpha: 0.5, wind: -0.78, width: 1.9 }, splash: 1, wind: 1, leaves: 1, debris: 1 },
+  { id: 'quake', name: '地震', mult: 1.65, skyTop: '#6b6255', skyBot: '#cfc4aa', skyMix: 0.66, sun: 0.12, sunTint: '#f6ecd4', lamp: 0.55, cloud: '#b3a996', cloudA: 0.82, cloudSpeed: 1.05, cloudDrift: 6, cloudScale: 1.22, stormCloud: '#a79d89', stormAlpha: 0.42, dark: 'rgba(64,50,30,.15)', quake: 1 }
 ];
 const WEATHER_IDS = WEATHERS.map(w => w.id);
 const WEATHER_MAP = {};
@@ -709,41 +710,41 @@ function drawTangshang(cx, by, L) {
 
 const CITIES = {
   guangzhou: {
-    name: '广州', lmSpan: 3290,
+    name: '广州', lmSpan: 2100,
     sky: ['#2f8fd0', '#5fbde8', '#a5e0ef', '#f4efd3', '#ffe1a8'], sun: '#fff2ad', sunGlow: 'rgba(255,238,170,.72)',
     far: '#9ad7d4', mid: '#63b9af', near: '#46a398', bush: '#2f8a73',
     bldg: { top: '#3d8b99', low: '#5ba6ae', line: 'rgba(255,255,255,.22)', win: 'rgba(255,228,164,.85)', cap: '#ffd489', outline: 'rgba(16,58,70,.42)', side: 'rgba(255,255,255,.13)' },
     ground: ['#e2bd76', '#c99d58', '#a87f43'], accent: '#ffd23f',
     lm: { body: '#3c8a99', low: '#5ba6ae', line: 'rgba(255,255,255,.32)', accent: '#ffd489', outline: 'rgba(16,58,70,.3)' },
-    // 7 个地标固定在地图坐标上（间距 470、一圈 3290；与近景楼群同速 0.36 视差，约每 130 米经过一座；相对周围楼群不滑动）
-    landmarks: [{ x: 235, draw: drawGzStep }, { x: 705, draw: drawGzTwin }, { x: 1175, draw: drawGzRoofHall }, { x: 1645, draw: drawGzComplex }, { x: 2115, draw: drawGzCanton }, { x: 2585, draw: drawGzDiagrid }, { x: 3055, draw: drawGzBridge }]
+    // 7 个地标固定在地图坐标上，等距 300（一圈 2100；x = 100 + 300·k，首尾环绕间距同为 300）；与深圳等地标同层——锁定远景层 scroll.far 0.12 视差，画在近景楼群之前/之后即被近景楼群遮挡，不挡在前面；约每 10–11 秒经过一座；高层塔楼已加高 25%
+    landmarks: [{ x: 100, draw: drawGzStep }, { x: 400, draw: drawGzRoofHall }, { x: 700, draw: drawGzCanton }, { x: 1000, draw: drawGzBridge }, { x: 1300, draw: drawGzTwin }, { x: 1600, draw: drawGzComplex }, { x: 1900, draw: drawGzDiagrid }]
   },
   shenzhen: {
-    name: '深圳', lmSpan: 1300,
+    name: '深圳', lmSpan: 1800,
     sky: ['#2a74cf', '#4fa8e8', '#93d6f2', '#d9f1ef', '#eef8dc'], sun: '#f4ffd9', sunGlow: 'rgba(226,248,255,.68)',
     far: '#93c9e4', mid: '#5a9bc7', near: '#3f82b3', bush: '#2f857f',
     bldg: { top: '#345f9c', low: '#4a7bb5', line: 'rgba(255,255,255,.22)', win: 'rgba(214,242,255,.85)', cap: '#ffe08a', outline: 'rgba(16,44,84,.44)', side: 'rgba(255,255,255,.13)' },
     ground: ['#cfe3ec', '#a9c7d6', '#84a8bd'], accent: '#ffe08a',
     lm: { body: '#335e9b', low: '#4a7bb5', line: 'rgba(255,255,255,.34)', accent: '#ffe08a', outline: 'rgba(16,44,84,.32)' },
-    landmarks: [{ x: 100, draw: drawPingAn }, { x: 330, draw: drawKK100 }, { x: 560, draw: drawSpringBamboo }, { x: 790, draw: drawDiwang }, { x: 1000, draw: drawUniversiade }, { x: 1200, draw: drawHualianClock }]
+    landmarks: [{ x: 100, draw: drawPingAn }, { x: 400, draw: drawKK100 }, { x: 700, draw: drawSpringBamboo }, { x: 1000, draw: drawDiwang }, { x: 1300, draw: drawUniversiade }, { x: 1600, draw: drawHualianClock }]
   },
   shantou: {
-    name: '汕头', lmSpan: 1240,
+    name: '汕头', lmSpan: 1800,
     sky: ['#1f9fb8', '#56c4d4', '#a5e6e2', '#fff0cf', '#ffd9b0'], sun: '#fff0c2', sunGlow: 'rgba(255,236,190,.7)',
     far: '#8fd6d2', mid: '#58b4b0', near: '#3f9a99', bush: '#2f8f7d',
     bldg: { top: '#2f7f8f', low: '#479da9', line: 'rgba(255,255,255,.22)', win: 'rgba(255,236,190,.85)', cap: '#ff9f6e', outline: 'rgba(14,58,70,.42)', side: 'rgba(255,255,255,.13)' },
     ground: ['#f2d6a2', '#dab984', '#b99463'], accent: '#ff9f6e',
     lm: { body: '#2f7f8f', low: '#479da9', line: 'rgba(255,255,255,.32)', accent: '#ff9f6e', outline: 'rgba(14,58,70,.3)' },
-    landmarks: [{ x: 100, draw: drawPavilion }, { x: 340, draw: drawBayBridge }, { x: 590, draw: drawChaobo }, { x: 820, draw: drawSEZSculpture }, { x: 1020, draw: drawNanaoBridge }, { x: 1200, draw: drawTropicGate }]
+    landmarks: [{ x: 100, draw: drawPavilion }, { x: 400, draw: drawBayBridge }, { x: 700, draw: drawChaobo }, { x: 1000, draw: drawSEZSculpture }, { x: 1300, draw: drawNanaoBridge }, { x: 1600, draw: drawTropicGate }]
   },
   raoping: {
-    name: '饶平', lmSpan: 1150,
+    name: '饶平', lmSpan: 1500,
     sky: ['#3f95c4', '#6fbdd8', '#b3e0da', '#f7efcf', '#ffe6b0'], sun: '#fff3c4', sunGlow: 'rgba(255,240,190,.68)',
     far: '#a7d6bd', mid: '#75b99c', near: '#569f84', bush: '#3a8a62',
     bldg: { top: '#a8624c', low: '#c77e63', line: 'rgba(255,245,220,.26)', win: 'rgba(255,240,200,.85)', cap: '#ffd27a', outline: 'rgba(74,34,24,.42)', side: 'rgba(255,255,255,.13)' },
     ground: ['#e9cf9a', '#cfb17c', '#b2935f'], accent: '#ffd27a',
     lm: { body: '#a8624c', low: '#c77e63', line: 'rgba(255,245,220,.34)', accent: '#ffd27a', outline: 'rgba(74,34,24,.32)' },
-    landmarks: [{ x: 110, draw: drawShibishan }, { x: 360, draw: drawRaopingTV }, { x: 590, draw: drawDaoyunLou }, { x: 820, draw: drawDingwei }, { x: 1010, draw: drawTangshang }]
+    landmarks: [{ x: 100, draw: drawShibishan }, { x: 400, draw: drawRaopingTV }, { x: 700, draw: drawDaoyunLou }, { x: 1000, draw: drawDingwei }, { x: 1300, draw: drawTangshang }]
   }
 };
 const CITY_IDS = Object.keys(CITIES);
@@ -1010,6 +1011,11 @@ let weatherLocked = false, weatherChanges = 0;
 let weatherNotice = { text: '', t: 0 };
 let weatherFrom = null, weatherTo = null, weatherCur = null, weatherMix = 1, weatherThunder = false;
 const stormFx = { flash: 0, bolt: 0, seed: 1, nextBolt: 2.4 };
+
+/* 地震天地面裂缝：宽 130–150 px（滑板单跳约 173 px 勉强能过、二段跳从容），掉下去直接结束本局 */
+const PIT_W_MIN = 130, PIT_W_MAX = 150, PIT_EDGE = 6, PIT_CHANCE = 0.55, PIT_FIRST_T = 1.6;
+let pits = [], pitFirstPending = false, quakeWasOn = false;
+let falling = false, fallT = 0, pitGrace = false;
 
 /* 连击 / 擦身 / 通勤分 / 天气倍率 / 通勤高峰事件 / 缓冲与减速 */
 let combo = 0, comboBest = 0, comboShownMult = 1, nearMiss = 0, smashCount = 0, score = 0, smashSlow = 0, jumpBuf = 0;
@@ -1456,8 +1462,12 @@ function nextEventDef() {
   return EVENTS[eventBag.pop()];
 }
 function startEvent(def) {
-  const e = def || nextEventDef();
+  let e = def || nextEventDef();
   if (!e) return;
+  if (!def && e.id === 'rain' && (weather.quake || 0) >= 0.5) {
+    for (let k = 0; k < EVENTS.length - 1 && e && e.id === 'rain'; k++) e = nextEventDef();
+    if (!e || e.id === 'rain') return;
+  }
   eventId = e.id; eventName = e.name;
   eventStartMeters = meters;
   eventUntilMeters = meters + rand(250, 300);
@@ -1469,10 +1479,35 @@ function startEvent(def) {
 function endEvent() { eventId = ''; eventName = ''; }
 function clearEvent() { eventId = ''; eventName = ''; eventUntilMeters = 0; nextEventMeters = 0; eventBag = []; }
 
+/* ---------- 地震：地面裂缝 ---------- */
+function pitAt(wx) {
+  for (const p of pits) if (wx > p.x + PIT_EDGE && wx < p.x + p.w - PIT_EDGE) return p;
+  return null;
+}
+function spawnPit(x) {
+  const w = Math.round(rand(PIT_W_MIN, PIT_W_MAX));
+  const p = { x, w, seed: Math.random() * 10, ph: Math.random() * TAU };
+  pits.push(p);
+  // 裂缝上空 2–3 枚弧线金币：提示跳跃轨迹
+  const n = w >= 142 ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 1) / (n + 1);
+    addTok(x + w * t, GROUND - 56 - Math.sin(t * Math.PI) * 48);
+  }
+  return p;
+}
+function pitFallReady() {
+  return state === 'playing' && !falling && jetT <= 0 && autoRideT <= 0 && hitInv <= 0 && landGuard <= 0 && !airGuard;
+}
+function startFall() {
+  falling = true; fallT = 0;
+  bird.y = GROUND; bird.vy = Math.max(80, bird.vy || 0);
+  jumpsUsed = 2; jumpBuf = 0; sliding = false;
+}
 function fillWorld() {
   let guard = 0;
   const reach = scrollX + viewWorldRight() + 300;
-  // 高空道具（吸铁石 / 弹射背包）与高空座驾兑换由各自系统投放（见 update 中的 drop / vehOffer 逻辑）
+  const quakeOn = (weather.quake || 0) >= 0.5;
   while (nextSpawnX < reach && guard++ < 14) {
     const sp = curSpeed();
     let gapMul = 1;
@@ -1480,6 +1515,19 @@ function fillWorld() {
     else if (eventId === 'jam') gapMul = 0.93;
     else if (eventId === 'sprint') gapMul = 1.5;
     const rest = Math.max(150, sp * gapFactor() * gapMul) + rand(0, 60);
+    if (quakeOn) {
+      // 地震天：车辆 / 行人 / 长障碍都不刷；槽位按概率变成地缝，首道保底且至少留 PIT_FIRST_T 秒反应
+      if (pitFirstPending || Math.random() < PIT_CHANCE) {
+        const at = pitFirstPending ? Math.max(nextSpawnX, scrollX + PX + sp * PIT_FIRST_T) : nextSpawnX;
+        pitFirstPending = false;
+        const pit = spawnPit(at);
+        nextSpawnX = at + pit.w + Math.max(rest, sp * 1.08 + 60);
+      } else {
+        const endX = spawnPattern(nextSpawnX);
+        nextSpawnX = endX + rest;
+      }
+      continue;
+    }
     // 台风天的迎面杂物优先占位（保持原有密度），其余槽位再按概率替换成移动路障
     if (weather.debris && Math.random() < DEBRIS_CHANCE * weather.debris) {
       const endX = spawnDebris(sp, nextSpawnX);
@@ -1513,6 +1561,7 @@ function resetRun() {
   hsrReset();
   planeReset();
   obstacles = []; tokens = []; powerups = []; particles = []; floaters = [];
+  pits = []; pitFirstPending = false; quakeWasOn = false; falling = false; fallT = 0; pitGrace = false;
   nextSpawnX = 610;
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0; skyAuto = true;
   dropKind = 'magnet'; dropT = rand(DROP_FIRST[0], DROP_FIRST[1]); dropPending = false;
@@ -1543,7 +1592,10 @@ function startRun() {
   userPaused = false;
   state = 'playing';
   sfx('jump');
-  if (weather.debris) {
+  if (weather.quake) {
+    popText('地震天 · 地面裂开了', PX + 120, GROUND - 252, '#fff0cf', 15.5);
+    popText('看到裂缝提前起跳 · 宽缝用二段跳', PX + 120, GROUND - 228, '#ffd7a8', 12.5);
+  } else if (weather.debris) {
     popText('台风天 · 当心迎面吹来的杂物', PX + 120, GROUND - 252, '#fffdf2', 15.5);
     popText('高的按住「滑」钻过 · 低的跳过去', PX + 120, GROUND - 228, '#ffe16a', 12.5);
   }
@@ -1551,7 +1603,7 @@ function startRun() {
     popText('暴雨 · 地面积水', PX + 120, GROUND - 252, '#e2f4ff', 15.5);
     popText(`积水有阻力 · 速度 ×${weather.drag.toFixed(2)} · 踩水花`, PX + 120, GROUND - 228, '#9fdcff', 12.5);
   }
-  if (!weather.debris && !weather.drag) {
+  if (!weather.quake && !weather.debris && !weather.drag) {
     popText('路上人车混行 · 看准时机跳过去', PX + 120, GROUND - 252, '#fffdf2', 15.5);
   }
   if (floodedNow()) splashBurst(PX - 16, GROUND, 7, 1);
@@ -1559,6 +1611,7 @@ function startRun() {
 }
 function goMenu() {
   state = 'menu'; obstacles = []; tokens = []; powerups = []; particles = []; floaters = [];
+  pits = []; pitFirstPending = false; quakeWasOn = false; falling = false; fallT = 0; pitGrace = false;
   magnetT = 0; jetT = 0; jetLane = 1; skyNextX = 0;
   dropKind = 'magnet'; dropT = 0; dropPending = false;
   vehOffer = null; vehT = 0; vehRuns = 0;
@@ -1576,7 +1629,7 @@ function goMenu() {
   best = bestOf(cityId);
 }
 function doJump() {
-  if (state !== 'playing') return;
+  if (state !== 'playing' || falling) return;
   if (jetT > 0) { jetLane = 1; return; }   // 空中福利层：点「跳」切到上排
   const grounded = bird.y >= GROUND - 0.5;
   if (grounded) {
@@ -1629,6 +1682,7 @@ const DEATH_CAUSES = {
   ebike:   { label: '被外卖车撞倒', tip: '外卖车：提前起跳，从车把上方越过' },
   car:     { label: '被汽车撞倒', tip: '汽车：提前起跳，从车顶上方越过' },
   debris:  { label: '被台风杂物砸到', tip: '杂物：低空按住「滑」钻过，高的跳过去' },
+  pit:     { label: '掉进地震裂缝', tip: '地震天：看到裂缝提前起跳，宽缝在最高点接二段跳' },
   crash:   { label: '摔倒在路上', tip: '看准障碍再起跳，空中可用二段跳' }
 };
 function causeKeyOf(ob) {
@@ -1639,6 +1693,7 @@ function causeKeyOf(ob) {
 function die(reason) {
   if (state !== 'playing') return;
   state = 'over'; overAt = performance.now(); overReason = DEATH_CAUSES[reason] ? reason : 'crash'; bird.dead = true;
+  falling = false; pitGrace = false;
   if ((magnetT > 0 || jetT > 0) && !dropPending && dropT <= 0) dropT = rand(DROP_MISS[0], DROP_MISS[1]);
   magnetT = 0; jetT = 0; clearSkyCoins(); vehOffer = null; autoOffer = null;
   const autoOn = autoRideT > 0;
@@ -1671,6 +1726,8 @@ function tryRevive() {
   store.tokens -= REVIVE_COST; runSpent += REVIVE_COST; reviveUsed = true;
   // 清掉身边的障碍，并在前方留一段安全空档
   obstacles = obstacles.filter(o => o.x + o.w < scrollX + PX - 70 || o.x > scrollX + PX + 260);
+  pits = pits.filter(p => p.x + p.w < scrollX + PX - 70 || p.x > scrollX + PX + 360);
+  falling = false; fallT = 0; pitGrace = false;
   nextSpawnX = Math.max(nextSpawnX, scrollX + PX + 280);
   // 还原座驾档位（摔在滑板上就是滑板）
   ride = diedRide; maxRide = Math.max(maxRide, ride); zoomTarget = TIERS[ride].zoom;
@@ -1852,6 +1909,10 @@ function autoDrive() {
     if (r.x + r.w < px - 80 || r.x > far) continue;
     rs.push({ x: r.x, y: r.y, w: r.w, h: r.h, vx: ob.vx || 0 });
   }
+  for (const p of pits) {
+    if (p.x + p.w < px - 80 || p.x > far) continue;
+    rs.push({ x: p.x, y: GROUND - 20, w: p.w, h: 30, vx: 0 });
+  }
   rs.sort((a, b) => a.x - b.x);
   const g = bird.y >= GROUND - 0.5 && bird.vy >= 0;
   const st = { px, y: bird.y, vy: bird.vy, j: g ? 0 : jumpsUsed, g, rs };
@@ -1922,6 +1983,13 @@ function update(dt) {
   if (landFlash > 0) landFlash -= dt;
   if (state === 'playing') {
     runTime += dt;
+    // 地震天边沿：清空街上车辆与行人（大巴 / 车龙 / 行人 / 外卖车 / 汽车 / 台风杂物），首道裂缝留反应时间
+    const quakeOnNow = (weather.quake || 0) >= 0.5;
+    if (quakeOnNow && !quakeWasOn) {
+      obstacles = obstacles.filter(o => o.type !== 'mover' && o.type !== 'jam' && o.type !== 'debris');
+      pitFirstPending = true;
+      quakeWasOn = true;
+    } else if (!quakeOnNow && quakeWasOn) quakeWasOn = false;
     if (weatherNotice.t > 0) weatherNotice.t = Math.max(0, weatherNotice.t - dt);
     updateWeatherTransition(dt);
     if (!weatherLocked) {
@@ -2029,33 +2097,56 @@ function update(dt) {
           color: Math.random() < 0.5 ? '#ffe16a' : (Math.random() < 0.6 ? '#ff9a4c' : 'rgba(255,250,235,.9)')
         });
       }
+    } else if (falling) {
+      // 掉进地震裂缝：继续下坠 + 翻滚，约 0.42 秒后结束本局
+      fallT += dt;
+      bird.vy += GRAV * 0.85 * dt;
+      bird.y += bird.vy * dt;
+      bird.rot = Math.min(0.95, bird.rot + dt * 4.4);
+      sliding = false;
+      if (fallT >= 0.42) die('pit');
     } else {
       const grounded = bird.y >= GROUND - 0.5 && bird.vy >= 0;
+      const pitX = scrollX + PX;
+      const overPit = !!pitAt(pitX);
+      if (!overPit) pitGrace = false;
       if (grounded) {
-        // 下落时落在贴地阈值内被吸附的那一帧也算落地（补上落地水花 / 落地音效）
-        if (bird.y < GROUND - 0.02) {
-          landFlash = 0.14; sfx('land');
-          if (floodedNow()) splashBurst(PX, GROUND, 11, 1.15);
-          else burst(PX, GROUND, 4, ['rgba(255,255,255,.8)', city.accent], 70, 2.6);
+        if (overPit && !pitGrace && pitFallReady()) {
+          startFall();
+        } else {
+          if (overPit) pitGrace = true;   // 保护期（落地保护 / 无敌 / 复活 / 无人车到期）托住，直到走出裂缝
+          // 下落时落在贴地阈值内被吸附的那一帧也算落地（补上落地水花 / 落地音效）
+          if (bird.y < GROUND - 0.02) {
+            landFlash = 0.14; sfx('land');
+            if (floodedNow()) splashBurst(PX, GROUND, 11, 1.15);
+            else burst(PX, GROUND, 4, ['rgba(255,255,255,.8)', city.accent], 70, 2.6);
+          }
+          bird.y = GROUND; bird.vy = 0; jumpsUsed = 0;
         }
-        bird.y = GROUND; bird.vy = 0; jumpsUsed = 0;
       } else {
         const fastFall = (keySlide || slideHeld || autoSlide) && bird.vy > -120 ? 2.2 : 1;
         bird.vy += GRAV * fastFall * dt;
         bird.y += bird.vy * dt;
         if (bird.y >= GROUND) {
-          bird.y = GROUND; bird.vy = 0; jumpsUsed = 0; landFlash = 0.14;
-          sfx('land');
-          if (floodedNow()) splashBurst(PX, GROUND, 11, 1.15);
-          else burst(PX, GROUND, 4, ['rgba(255,255,255,.8)', city.accent], 70, 2.6);
+          if (overPit && !pitGrace && pitFallReady()) {
+            startFall();
+          } else {
+            if (overPit) pitGrace = true;
+            bird.y = GROUND; bird.vy = 0; jumpsUsed = 0; landFlash = 0.14;
+            sfx('land');
+            if (floodedNow()) splashBurst(PX, GROUND, 11, 1.15);
+            else burst(PX, GROUND, 4, ['rgba(255,255,255,.8)', city.accent], 70, 2.6);
+          }
         }
       }
-      bird.rot = bird.y < GROUND - 0.5 ? clamp(bird.vy / 1500, -0.34, 0.42) : 0;
-      const wasSliding = sliding;
-      sliding = (keySlide || slideHeld || autoSlide) && bird.y >= GROUND - 0.5;
-      if (sliding && !wasSliding) {
-        if (floodedNow()) splashBurst(PX - 10, GROUND - 4, 12, 1.25);
-        else burst(PX - 10, GROUND - 4, 5, ['rgba(255,255,255,.75)'], 70, 2.4);
+      if (!falling) {
+        bird.rot = bird.y < GROUND - 0.5 ? clamp(bird.vy / 1500, -0.34, 0.42) : 0;
+        const wasSliding = sliding;
+        sliding = (keySlide || slideHeld || autoSlide) && bird.y >= GROUND - 0.5;
+        if (sliding && !wasSliding) {
+          if (floodedNow()) splashBurst(PX - 10, GROUND - 4, 12, 1.25);
+          else burst(PX - 10, GROUND - 4, 5, ['rgba(255,255,255,.75)'], 70, 2.4);
+        }
       }
     }
     // 落地保护计时：从高空道具下来一落地就进入 LAND_GUARD_HOLD 秒的收尾保护，之后解除
@@ -2078,6 +2169,7 @@ function update(dt) {
     // 提速后复核长障碍与前一障碍的到达间隔，不够的在视野外补足（画面里不跳）
     enforceLongLead(curSpeed());
     obstacles = obstacles.filter(o => o.x + o.w >= scrollX - 130);
+    pits = pits.filter(p => p.x + p.w >= scrollX - 140);
     // 金币会被吸铁石拉向角色，顺序不再保证：改用过滤回收
     tokens = tokens.filter(tk => !tk.got && tk.x >= scrollX - 60);
     for (const p of powerups) if (p.drop && !p.got && p.x < scrollX - 90) {
@@ -2190,7 +2282,7 @@ function update(dt) {
       popText(`−${o.price} 金币 · ${AUTO_DUR} 秒自动避障`, PX + 112, bird.y - 124, '#fffdf2', 13.5);
     }
     // 越过障碍：连击 / 擦身而过 / 任务；骑摩托或汽车撞到雪糕筒直接撞开
-    {
+    if (!falling) {
       const hb = hitbox();
       for (const ob of obstacles) {
         if (ob.passed || ob.smashed) continue;
@@ -2225,7 +2317,7 @@ function update(dt) {
     }
     // 碰撞：雪糕筒对摩托 / 汽车可撞开；其余障碍骑着车只掉座驾、踩滑板才结束（空中福利层不撞地面障碍）
     {
-      const hit = jetT > 0 ? null : findHit();
+      const hit = (jetT > 0 || falling) ? null : findHit();
       if (hit) {
         if (hit.type === 'cone' && ride >= 2) smashCone(hit);
         else if (landGuarded()) ghostObstacle(hit);      // 落地保护：护盾穿透，不撞飞座驾、不结束本局
@@ -2238,7 +2330,7 @@ function update(dt) {
     // 摔倒动画
     bird.vy += GRAV * 0.8 * dt;
     bird.y += bird.vy * dt;
-    if (bird.y > GROUND) { bird.y = GROUND; bird.vy = 0; }
+    if (overReason !== 'pit' && bird.y > GROUND) { bird.y = GROUND; bird.vy = 0; }
     bird.rot += dt * 5.5;
   } else {
     // 菜单背景缓慢滚动
@@ -2344,7 +2436,7 @@ function gzRectSub(x, y, w, h) {
 
 /* 2) 阶梯顶高塔：高耸塔身 + 退台顶 + 竖向棱线 */
 function drawGzStep(cx, by, L) {
-  const s = 1.45, x0 = 12, w = 34, h = 136;
+  const s = 1.80, x0 = 12, w = 34, h = 136;
   gzFrame(cx, by, x0, w, h, s, (lw) => {
     const outline = [[16, 136], [16, 57], [14.6, 55], [14.6, 48], [16, 46], [16, 13], [35, 11], [38, 14], [38, 21], [43, 23], [43, 136]];
     gzPoly(outline, L.body);
@@ -2376,7 +2468,7 @@ function drawGzStep(cx, by, L) {
 
 /* 3) 双天线塔楼：两侧立柱 + 中间梯格核心筒 + 两根带金顶天线 */
 function drawGzTwin(cx, by, L) {
-  const s = 2.0, x0 = 12, w = 21, h = 100;
+  const s = 2.5, x0 = 12, w = 21, h = 100;
   gzFrame(cx, by, x0, w, h, s, (lw) => {
     // 底座
     ctx.fillStyle = L.low; ctx.fillRect(12, 97, 20.5, 3);
@@ -2464,7 +2556,7 @@ function drawGzRoofHall(cx, by, L) {
 
 /* 5) 城市综合体：双塔 + 连廊裙楼，塔身镂空（透出天空） */
 function drawGzComplex(cx, by, L) {
-  const s = 1.6, x0 = 11, w = 122, h = 86;
+  const s = 2.0, x0 = 11, w = 122, h = 86;
   gzFrame(cx, by, x0, w, h, s, (lw) => {
     // ---- 左塔（落地）----
     // 右侧面
@@ -2529,8 +2621,14 @@ function drawGzComplex(cx, by, L) {
 
 /* 6) 广州塔：双曲线细腰、顶部碗口、扭转格栅与长天线 */
 function drawGzCanton(cx, by, L) {
-  const s = 1.4, x0 = 11, w = 35, h = 171, c = 28.5;
-  gzFrame(cx, by, x0, w, h, s, (lw) => {
+  // 小蛮腰瘦高：塔身坐标系横向压瘦 0.82×、纵向拉高 1.10×（实测约 50×329 px，较 61×299 更细长）；不用 gzFrame 的等比缩放，底部与中轴锚定不动
+  const s = 1.75, kx = 0.82, ky = 1.10, c = 28.5, hb = 170.5;
+  const sx = s * kx, sy = s * ky;
+  ctx.save();
+  ctx.translate(cx - c * sx, by - hb * sy);
+  ctx.scale(sx, sy);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ((lw) => {
     // 塔身
     const body = () => {
       ctx.beginPath();
@@ -2588,12 +2686,13 @@ function drawGzCanton(cx, by, L) {
     ctx.fillRect(c - 1.7, 30.4, 3.4, 1.9);
     ctx.fillRect(c - 1.4, 34.6, 2.8, 1.6);
     ctx.beginPath(); ctx.arc(c, 9.8, 1.8, 0, TAU); ctx.fill();
-  });
+  })(1.15 / s);
+  ctx.restore();
 }
 
 /* 7) 菱形网格塔楼：微收放的塔身 + 菱形斜交网格 + 金冠 */
 function drawGzDiagrid(cx, by, L) {
-  const s = 1.7, x0 = 10, w = 35, h = 115;
+  const s = 2.15, x0 = 10, w = 35, h = 115;
   gzFrame(cx, by, x0, w, h, s, (lw) => {
     const body = () => {
       ctx.beginPath();
@@ -2952,6 +3051,7 @@ function drawWeatherOverlay() {
     ctx.fillStyle = `rgba(226,242,255,${(stormFx.flash * stormFx.flash * 0.46 * flashK).toFixed(3)})`;
     ctx.fillRect(0, 0, W, H);
   }
+  if ((weather.quake || 0) > 0.01) drawQuakeDust(weather.quake);
 }
 function drawWeatherIcon(id, x, y, s, col, boltCol) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
@@ -2974,7 +3074,7 @@ function drawWeatherIcon(id, x, y, s, col, boltCol) {
     ctx.beginPath(); ctx.arc(-4.2, -3.4, 4.0, 0, TAU); ctx.arc(0.4, -5.2, 4.8, 0, TAU); ctx.arc(5.0, -2.4, 3.5, 0, TAU); ctx.rect(-4.6, -3.4, 10, 4.4); ctx.fill();
     ctx.lineWidth = 1.9;
     ctx.beginPath(); ctx.moveTo(-5, 3.4); ctx.lineTo(-6, 6.2); ctx.moveTo(0, 4.0); ctx.lineTo(-1, 6.8); ctx.moveTo(5, 3.4); ctx.lineTo(4, 6.2); ctx.stroke();
-  } else {
+  } else if (id === 'typhoon') {
     // 台风：螺旋风眼
     ctx.lineWidth = 2.15;
     ctx.beginPath();
@@ -2985,6 +3085,17 @@ function drawWeatherIcon(id, x, y, s, col, boltCol) {
     }
     ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, 1.5, 0, TAU); ctx.fill();
+  } else {
+    // 地震：开裂的地面 + 两侧震波
+    ctx.beginPath();
+    ctx.moveTo(-8.4, 4.4); ctx.lineTo(-5.2, 4.4); ctx.lineTo(-3.6, 7.0); ctx.lineTo(-1.6, 4.2); ctx.lineTo(0.4, 7.6); ctx.lineTo(2.4, 4.4); ctx.lineTo(4.4, 6.8); ctx.lineTo(6.2, 4.2); ctx.lineTo(8.4, 4.2);
+    ctx.stroke();
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(-7.4, 1.0); ctx.lineTo(-5.0, -0.6); ctx.lineTo(-3.2, 1.4);
+    ctx.moveTo(7.4, 1.0); ctx.lineTo(5.0, -0.6); ctx.lineTo(3.2, 1.4);
+    ctx.moveTo(-2.2, -3.8); ctx.lineTo(0, -4.8); ctx.lineTo(2.2, -3.8);
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -3436,12 +3547,9 @@ function drawBackdrop() {
   drawHsrScene();
   drawSkylineRow(sk.far, scroll.far, GROUND + 2, { main: city.far, alt: city.far }, 'rgba(255,255,255,.32)', 'rgba(255,246,214,.55)');
   // 地标与所在城市层同速滚动，钉死在地图坐标上，不会相对周围楼群滑动：
-  // 广州地标画在近景楼群之前（不被矮楼遮挡），所以锁定近景层 scroll.near；其他城市地标夹在远景与近景之间，锁定远景层 scroll.far
-  const lmFront = cityId === 'guangzhou';
-  const lmOff = lmFront ? scroll.near : scroll.far;
-  if (!lmFront) drawLandmarks(lmOff, GROUND + 2);
+  // 所有城市（含广州）统一 —— 地标锁定远景层 scroll.far，画在远景楼群之后、近景楼群之前，被近景楼群挡住一部分，不再画在近景前面
+  drawLandmarks(scroll.far, GROUND + 2);
   drawSkylineRow(sk.near, scroll.near, GROUND + 2, { main: city.mid, alt: city.near }, city.bldg.line, 'rgba(255,240,190,.55)');
-  if (lmFront) drawLandmarks(lmOff, GROUND + 2);
 }
 function drawBackground() {
   drawSky();
@@ -3582,6 +3690,122 @@ function drawStreet() {
   ctx.fillStyle = vg; ctx.fillRect(X0, GROUND + 90, X1 - X0, H + 160 - GROUND - 90);
   // 暴雨：整条街积水
   drawFloodStreet();
+}
+/* ---------- 地震：地面裂缝绘制 ---------- */
+function drawPits() {
+  if (!pits.length) return;
+  const xl = viewWorldLeft() - 90, xr = viewWorldRight() + 90;
+  for (const p of pits) {
+    const sx = p.x - scrollX;
+    if (sx + p.w < xl || sx > xr) continue;
+    drawPit(sx, p.w, p);
+  }
+}
+function drawPit(sx, w, p) {
+  const seed = p.seed || 0;
+  const rnd = (i) => { const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const top = GROUND - 1, bottom = top + 320;
+  const YS = [0, 7, 15, 26, 40, 58, 80, 106, 138, 176, 236, 320];
+  const L = [], R = [];
+  for (let i = 0; i < YS.length; i++) {
+    const t = i / (YS.length - 1);
+    const jl = i === 0 ? 0 : (rnd(i) - 0.5) * 7;
+    const jr = i === 0 ? 0 : (rnd(i + 50) - 0.5) * 7;
+    L.push([sx + 4 + t * 3 + jl, top + YS[i]]);
+    R.push([sx + w - 4 - t * 3 + jr, top + YS[i]]);
+  }
+  const pitPath = () => {
+    ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1]);
+    for (let i = 1; i < L.length; i++) ctx.lineTo(L[i][0], L[i][1]);
+    for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 坑体外圈：塌陷的暗红褐断层 + 柔和投影
+  ctx.save();
+  ctx.shadowColor = 'rgba(10,6,2,.5)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 2;
+  pitPath(); ctx.fillStyle = '#3a2718'; ctx.fill();
+  ctx.restore();
+  // 坑内：暗褐 → 纯黑渐变，深不见底
+  const g = ctx.createLinearGradient(0, top, 0, bottom);
+  g.addColorStop(0, '#2a1a10'); g.addColorStop(0.16, '#160d08'); g.addColorStop(0.5, '#080505'); g.addColorStop(1, '#020202');
+  pitPath(); ctx.fillStyle = g; ctx.fill();
+  // 坑壁：左右立面断层 + 地层纹 + 底部压黑
+  ctx.save(); pitPath(); ctx.clip();
+  const wall = ctx.createLinearGradient(sx, 0, sx + w, 0);
+  wall.addColorStop(0, 'rgba(100,60,32,.9)'); wall.addColorStop(0.07, 'rgba(66,40,20,.4)');
+  wall.addColorStop(0.5, 'rgba(0,0,0,0)');
+  wall.addColorStop(0.93, 'rgba(66,40,20,.4)'); wall.addColorStop(1, 'rgba(100,60,32,.9)');
+  ctx.fillStyle = wall; ctx.fillRect(sx, top, w, 320);
+  ctx.strokeStyle = 'rgba(134,86,48,.28)'; ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const yy = top + 9 + i * 11 + rnd(i + 7) * 5;
+    ctx.moveTo(sx + 2, yy); ctx.lineTo(sx + w - 2, yy + (rnd(i + 30) - 0.5) * 4);
+  }
+  ctx.stroke();
+  const fg = ctx.createLinearGradient(0, top + 70, 0, bottom);
+  fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(1, 'rgba(0,0,0,.85)');
+  ctx.fillStyle = fg; ctx.fillRect(sx, top + 70, w, 250);
+  ctx.restore();
+  // 坑口崩裂的碎块 + 向外延伸的裂纹
+  for (let i = 0; i < 3; i++) {
+    const right = i % 2 === 0;
+    const bw = 6 + rnd(i + 12) * 8, bh = 5 + rnd(i + 14) * 7;
+    const bx = right ? sx + w - 3 : sx - bw + 3;
+    const by = top + 1 + rnd(i + 16) * 5;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + bw, by + 1.5); ctx.lineTo(bx + bw * 0.72, by + bh); ctx.lineTo(bx + (right ? bw - 1.5 : 1.5), by + bh * 0.72); ctx.closePath();
+    ctx.fillStyle = 'rgba(58,41,26,.85)'; ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(26,18,10,.72)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    const left = i < 2;
+    const y0 = top + 2 + (i % 2) * 9;
+    const x0 = left ? sx + 2 : sx + w - 2;
+    const dir = left ? -1 : 1;
+    const len = 16 + rnd(i + 60) * 26;
+    ctx.beginPath(); ctx.moveTo(x0, y0);
+    ctx.lineTo(x0 + dir * len * 0.4, y0 + 4 + (rnd(i + 61) - 0.5) * 6);
+    ctx.lineTo(x0 + dir * len * 0.72, y0 + 2 + (rnd(i + 62) - 0.5) * 8);
+    ctx.lineTo(x0 + dir * len, y0 + 8 + (rnd(i + 63) - 0.5) * 8);
+    ctx.stroke();
+  }
+  // 坑里露出的断钢筋
+  ctx.strokeStyle = 'rgba(150,118,82,.6)'; ctx.lineWidth = 1.8;
+  for (let i = 0; i < 2; i++) {
+    const bx = sx + w * (0.25 + i * 0.45) + (rnd(i + 70) - 0.5) * 20;
+    const by = top + 10 + rnd(i + 72) * 14;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(bx + 5, by + 9, bx - 3 + i * 5, by + 18 + i * 4); ctx.stroke();
+  }
+  // 坑口浮尘（时间驱动）
+  for (let i = 0; i < 5; i++) {
+    const ph = (time * 0.55 + i * 0.21 + seed) % 1;
+    const dx = sx + w * (0.12 + rnd(i + 80) * 0.76);
+    const dy = top - 4 - ph * 26;
+    ctx.fillStyle = `rgba(214,196,160,${(0.3 * (1 - ph) * (1 - ph)).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(dx + Math.sin(time * 1.8 + i) * 3, dy, 3.4 + ph * 5, 0, TAU); ctx.fill();
+  }
+  // 裂口描边
+  ctx.strokeStyle = 'rgba(16,10,6,.85)'; ctx.lineWidth = 2.4;
+  pitPath(); ctx.stroke();
+  ctx.restore();
+}
+const QUAKE_DUST = [];
+{ const r = mulberry(9317); for (let i = 0; i < 46; i++) QUAKE_DUST.push({ x: r(), y: r(), k: 0.5 + r() * 0.9, s: 0.7 + r() * 1.1 }); }
+function drawQuakeDust(amt) {
+  const a = clamp(amt, 0, 1);
+  ctx.save();
+  const g = ctx.createLinearGradient(0, GROUND - 150, 0, GROUND + 10);
+  g.addColorStop(0, 'rgba(196,178,142,0)'); g.addColorStop(0.62, `rgba(196,178,142,${(0.14 * a).toFixed(3)})`); g.addColorStop(1, `rgba(176,156,120,${(0.2 * a).toFixed(3)})`);
+  ctx.fillStyle = g; ctx.fillRect(-20, GROUND - 150, W + 40, 160);
+  ctx.fillStyle = `rgba(226,210,178,${(0.34 * a).toFixed(3)})`;
+  for (const d of QUAKE_DUST) {
+    const yy = GROUND - ((time * 24 * d.k + d.y * (GROUND + 40)) % (GROUND + 40));
+    const xx = mod(d.x * (W + 60) - time * 16 * d.k + Math.sin(time * 1.3 + d.y * 9) * 6, W + 60) - 30;
+    ctx.beginPath(); ctx.arc(xx, yy, d.s * 0.9, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
 }
 
 /* ============================================================
@@ -6970,7 +7194,7 @@ const COVER_HERO = { scale: 1.3, cx: 216, y: GROUND - 1 };
 function coverHeroX(kind) { return COVER_HERO.cx - (kind === 'moto' ? 2 : 1) * COVER_HERO.scale; }
 function menuLayout() {
   const charW = 128, cgap = 8;
-  const wW = 68, wGap = 5, wTotal = WEATHERS.length * wW + (WEATHERS.length - 1) * wGap, wX0 = (W - wTotal) / 2;
+  const wGap = 5, wW = Math.min(68, (W - 20 - (WEATHERS.length - 1) * wGap) / WEATHERS.length), wTotal = WEATHERS.length * wW + (WEATHERS.length - 1) * wGap, wX0 = (W - wTotal) / 2;
   return {
     chars: [
       { id: 'boy', x: W / 2 - charW - cgap / 2, y: 236, w: charW, h: 38 },
@@ -7177,7 +7401,11 @@ function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.save();
-  if (shake > 0) { const a = Math.random() * TAU; ctx.translate(Math.cos(a) * shake * 0.5, Math.sin(a) * shake * 0.5); }
+  {
+    const qk = (state === 'playing' ? (weather.quake || 0) : 0) * (0.5 + 0.95 * Math.pow(Math.max(0, Math.sin(time * 1.62 + 0.7)), 10));
+    const amp = shake * 0.5 + qk * 2.6;
+    if (amp > 0.05) { const a = Math.random() * TAU; ctx.translate(Math.cos(a) * amp, Math.sin(a) * amp); }
+  }
 
   if (state === 'menu') {
     drawMenu();
@@ -7192,6 +7420,7 @@ function render() {
     ctx.scale(k, k);
     drawBackdrop();
     drawStreet();
+    drawPits();
     const xl = viewWorldLeft() - 20, xr = viewWorldRight() + 40;
     for (const ob of obstacles) {
       const sx = ob.x - scrollX;
@@ -7424,7 +7653,7 @@ function normWeather(def) {
     rain: { n: r ? r.n : 0, speed: r ? r.speed : 900, len: r ? r.len : 16, alpha: r ? r.alpha : 0, wind: r ? r.wind : -0.2, width: r ? r.width : 1.4 },
     splash: def.splash || 0, lightning: def.lightning || 0,
     wet: def.wet || 0, drag: def.drag == null ? 1 : def.drag,
-    wind: def.wind || 0, leaves: def.leaves || 0, debris: def.debris || 0
+    wind: def.wind || 0, leaves: def.leaves || 0, debris: def.debris || 0, quake: def.quake || 0
   };
 }
 function parseColor4(s) {
@@ -7456,7 +7685,7 @@ function blendWeather(a, b, t) {
     rain: { n: L(a.rain.n, b.rain.n), speed: L(a.rain.speed, b.rain.speed), len: L(a.rain.len, b.rain.len), alpha: L(a.rain.alpha, b.rain.alpha), wind: L(a.rain.wind, b.rain.wind), width: L(a.rain.width, b.rain.width) },
     splash: L(a.splash, b.splash), lightning: L(a.lightning, b.lightning),
     wet: L(a.wet, b.wet), drag: L(a.drag, b.drag),
-    wind: L(a.wind, b.wind), leaves: L(a.leaves, b.leaves), debris: L(a.debris, b.debris)
+    wind: L(a.wind, b.wind), leaves: L(a.leaves, b.leaves), debris: L(a.debris, b.debris), quake: L(a.quake || 0, b.quake || 0)
   };
 }
 /* 每帧推进过渡（只在 playing 的 update 里调用，暂停 / 结算 / 菜单自动冻结） */
@@ -7507,7 +7736,7 @@ function selectWeather(id) {
   applyWeather(id, true);
   store.weather = id;
   persist(); sfx('select');
-  toastMsg(`${WEATHER_MAP[id].name} · 通勤分 ${fmtMult(WEATHER_MAP[id].mult)}${WEATHER_MAP[id].drag ? ` · 积水拖速 ×${WEATHER_MAP[id].drag.toFixed(2)}` : ''}`);
+  toastMsg(`${WEATHER_MAP[id].name} · 通勤分 ${fmtMult(WEATHER_MAP[id].mult)}${WEATHER_MAP[id].drag ? ` · 积水拖速 ×${WEATHER_MAP[id].drag.toFixed(2)}` : ''}${WEATHER_MAP[id].quake ? ' · 当心地面裂缝' : ''}`);
 }
 function cycleWeather(dir = 1) {
   const i = WEATHER_IDS.indexOf(weatherId);
@@ -7562,7 +7791,7 @@ canvas.addEventListener('pointerup', endSlidePointer);
 canvas.addEventListener('pointercancel', endSlidePointer);
 window.addEventListener('keydown', (e) => {
   const code = e.code;
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'KeyR', 'KeyM', 'KeyP', 'KeyW', 'KeyS', 'KeyC', 'KeyT', 'KeyV', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].includes(code)) e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'KeyR', 'KeyM', 'KeyP', 'KeyW', 'KeyS', 'KeyC', 'KeyT', 'KeyV', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8'].includes(code)) e.preventDefault();
   if (code === 'KeyM') { if (!e.repeat) toggleMute(); return; }
   if (e.repeat) return;
   unlockAudio();
@@ -7575,7 +7804,7 @@ window.addEventListener('keydown', (e) => {
     if (code === 'Digit1') { selectChar('boy'); return; }
     if (code === 'Digit2') { selectChar('girl'); return; }
     if (code === 'KeyT') { cycleWeather(1); return; }
-    if (code >= 'Digit3' && code <= 'Digit7') { selectWeather(WEATHER_IDS[Number(code.slice(5)) - 3]); return; }
+    if (code >= 'Digit3' && code <= 'Digit8') { selectWeather(WEATHER_IDS[Number(code.slice(5)) - 3]); return; }
     return;
   }
   if (state === 'playing') {
@@ -7678,12 +7907,11 @@ window.__game = {
   get scrollLayers() { return { cloud: +scroll.cloud.toFixed(2), far: +scroll.far.toFixed(2), near: +scroll.near.toFixed(2), road: +scroll.road.toFixed(2) }; },
   // 地标层调试信息：实际使用的滚动偏移、所在层、当前屏上可见地标中心 x（世界坐标，含缩放前）
   get landmarkView() {
-    const front = cityId === 'guangzhou';
-    const off = front ? scroll.near : scroll.far;
+    const off = scroll.far;
     const pts = landmarkCenters(off);
     const sk = skylines[cityId];
     return {
-      city: cityId, layer: front ? 'near' : 'far', front, offset: +off.toFixed(2),
+      city: cityId, layer: 'far', front: false, offset: +off.toFixed(2),
       nearOffset: +scroll.near.toFixed(2), farOffset: +scroll.far.toFixed(2), span: city.lmSpan,
       nearShift: +mod(scroll.near, sk.near.span).toFixed(2), farShift: +mod(scroll.far, sk.far.span).toFixed(2),
       centers: pts.map(o => +o.cx.toFixed(2)), centerIds: pts.map(o => o.k)
@@ -7792,7 +8020,7 @@ window.__game = {
   get dragFactor() { return +dragNow().toFixed(4); },
   get weatherMix() { return +weatherMix.toFixed(3); },
   get weatherTransition() { return (weatherFrom && weatherTo) ? { from: weatherFrom.id, to: weatherTo.id, mix: +weatherMix.toFixed(3), dur: WEATHER_FADE } : null; },
-  get weatherFx() { const w = weather; return { id: w.id, mult: +(+w.mult).toFixed(4), drag: +(w.drag == null ? 1 : w.drag).toFixed(4), wet: +(w.wet || 0).toFixed(3), rainN: +(w.rain ? w.rain.n : 0).toFixed(1), rainAlpha: +(w.rain ? w.rain.alpha : 0).toFixed(3), fog: +(w.fog || 0).toFixed(3), wind: +(w.wind || 0).toFixed(3), lightning: +(w.lightning || 0).toFixed(3), debris: +(w.debris || 0).toFixed(3), stormAlpha: +(w.stormAlpha || 0).toFixed(3), skyMix: +(w.skyMix || 0).toFixed(3), cloudA: +(w.cloudA == null ? 1 : w.cloudA).toFixed(3), sun: +(w.sun || 0).toFixed(3), lamp: +(w.lamp || 0).toFixed(3), lights: +lampAmt().toFixed(3) }; },
+  get weatherFx() { const w = weather; return { id: w.id, mult: +(+w.mult).toFixed(4), drag: +(w.drag == null ? 1 : w.drag).toFixed(4), wet: +(w.wet || 0).toFixed(3), rainN: +(w.rain ? w.rain.n : 0).toFixed(1), rainAlpha: +(w.rain ? w.rain.alpha : 0).toFixed(3), fog: +(w.fog || 0).toFixed(3), wind: +(w.wind || 0).toFixed(3), lightning: +(w.lightning || 0).toFixed(3), debris: +(w.debris || 0).toFixed(3), stormAlpha: +(w.stormAlpha || 0).toFixed(3), skyMix: +(w.skyMix || 0).toFixed(3), cloudA: +(w.cloudA == null ? 1 : w.cloudA).toFixed(3), sun: +(w.sun || 0).toFixed(3), lamp: +(w.lamp || 0).toFixed(3), lights: +lampAmt().toFixed(3), quake: +(w.quake || 0).toFixed(3) }; },
   get waterParticles() { return particles.filter(p => p.water).length; },
   get jumpBuffer() { return +jumpBuf.toFixed(3); },
   get userPaused() { return userPaused; },
@@ -7827,6 +8055,10 @@ window.__game = {
   },
   debugSpawn(type, dx = 300) { addOb(type, scrollX + dx); return obstacles[obstacles.length - 1].x; },
   get debrisOn() { return (weather.debris || 0) > 0.5; },
+  get pitsState() { return { n: pits.length, list: pits.map(p => ({ x: +(p.x - scrollX).toFixed(1), w: p.w })), falling, fallT: +fallT.toFixed(2), pending: pitFirstPending, quakeOn: (weather.quake || 0) >= 0.5 }; },
+  get quakeSpec() { return { mult: WEATHER_MAP.quake.mult, pitMin: PIT_W_MIN, pitMax: PIT_W_MAX, edge: PIT_EDGE, chance: PIT_CHANCE, firstLead: PIT_FIRST_T }; },
+  debugPit(dx = 140, w = 140) { const p = { x: scrollX + PX + dx, w: clamp(w, 40, 260), seed: 1.7, ph: 0 }; pits.push(p); return { x: +(p.x - scrollX).toFixed(1), w: p.w }; },
+  debugClearPits() { pits = []; pitFirstPending = false; falling = false; fallT = 0; return true; },
   get movers() { return obstacles.filter(o => o.type === 'mover').map(o => ({ x: +(o.x - scrollX).toFixed(1), mk: o.mk, dir: o.dir, vx: +o.vx.toFixed(1), passed: o.passed, w: o.w })); },
   get moverChance() { return +moverChance().toFixed(3); },
   get hardChance() { return +hardObsChance().toFixed(3); },
