@@ -710,41 +710,41 @@ function drawTangshang(cx, by, L) {
 
 const CITIES = {
   guangzhou: {
-    name: '广州', lmSpan: 2100,
+    name: '广州', lmSpan: 4200,
     sky: ['#2f8fd0', '#5fbde8', '#a5e0ef', '#f4efd3', '#ffe1a8'], sun: '#fff2ad', sunGlow: 'rgba(255,238,170,.72)',
     far: '#9ad7d4', mid: '#63b9af', near: '#46a398', bush: '#2f8a73',
     bldg: { top: '#3d8b99', low: '#5ba6ae', line: 'rgba(255,255,255,.22)', win: 'rgba(255,228,164,.85)', cap: '#ffd489', outline: 'rgba(16,58,70,.42)', side: 'rgba(255,255,255,.13)' },
     ground: ['#e2bd76', '#c99d58', '#a87f43'], accent: '#ffd23f',
     lm: { body: '#3c8a99', low: '#5ba6ae', line: 'rgba(255,255,255,.32)', accent: '#ffd489', outline: 'rgba(16,58,70,.3)' },
-    // 7 个地标固定在地图坐标上，等距 300（一圈 2100；x = 100 + 300·k，首尾环绕间距同为 300）；与深圳等地标同层——锁定远景层 scroll.far 0.12 视差，画在近景楼群之前/之后即被近景楼群遮挡，不挡在前面；约每 10–11 秒经过一座；高层塔楼已加高 25%
-    landmarks: [{ x: 100, draw: drawGzStep }, { x: 400, draw: drawGzRoofHall }, { x: 700, draw: drawGzCanton }, { x: 1000, draw: drawGzBridge }, { x: 1300, draw: drawGzTwin }, { x: 1600, draw: drawGzComplex }, { x: 1900, draw: drawGzDiagrid }]
+    // 7 个地标固定在地图坐标上，等距 600（一圈 4200；x = 100 + 600·k，首尾环绕间距同为 600）；与深圳等地标同层——锁定远景层 scroll.far 0.12 视差，画在近景楼群之前/之后即被近景楼群遮挡，不挡在前面；约每 20–22 秒经过一座；高层塔楼已加高 25%
+    landmarks: [{ x: 100, draw: drawGzStep }, { x: 700, draw: drawGzRoofHall }, { x: 1300, draw: drawGzCanton }, { x: 1900, draw: drawGzBridge }, { x: 2500, draw: drawGzTwin }, { x: 3100, draw: drawGzComplex }, { x: 3700, draw: drawGzDiagrid }]
   },
   shenzhen: {
-    name: '深圳', lmSpan: 1800,
+    name: '深圳', lmSpan: 3600,
     sky: ['#2a74cf', '#4fa8e8', '#93d6f2', '#d9f1ef', '#eef8dc'], sun: '#f4ffd9', sunGlow: 'rgba(226,248,255,.68)',
     far: '#93c9e4', mid: '#5a9bc7', near: '#3f82b3', bush: '#2f857f',
     bldg: { top: '#345f9c', low: '#4a7bb5', line: 'rgba(255,255,255,.22)', win: 'rgba(214,242,255,.85)', cap: '#ffe08a', outline: 'rgba(16,44,84,.44)', side: 'rgba(255,255,255,.13)' },
     ground: ['#cfe3ec', '#a9c7d6', '#84a8bd'], accent: '#ffe08a',
     lm: { body: '#335e9b', low: '#4a7bb5', line: 'rgba(255,255,255,.34)', accent: '#ffe08a', outline: 'rgba(16,44,84,.32)' },
-    landmarks: [{ x: 100, draw: drawPingAn }, { x: 400, draw: drawKK100 }, { x: 700, draw: drawSpringBamboo }, { x: 1000, draw: drawDiwang }, { x: 1300, draw: drawUniversiade }, { x: 1600, draw: drawHualianClock }]
+    landmarks: [{ x: 100, draw: drawPingAn }, { x: 700, draw: drawKK100 }, { x: 1300, draw: drawSpringBamboo }, { x: 1900, draw: drawDiwang }, { x: 2500, draw: drawUniversiade }, { x: 3100, draw: drawHualianClock }]
   },
   shantou: {
-    name: '汕头', lmSpan: 1800,
+    name: '汕头', lmSpan: 3600,
     sky: ['#1f9fb8', '#56c4d4', '#a5e6e2', '#fff0cf', '#ffd9b0'], sun: '#fff0c2', sunGlow: 'rgba(255,236,190,.7)',
     far: '#8fd6d2', mid: '#58b4b0', near: '#3f9a99', bush: '#2f8f7d',
     bldg: { top: '#2f7f8f', low: '#479da9', line: 'rgba(255,255,255,.22)', win: 'rgba(255,236,190,.85)', cap: '#ff9f6e', outline: 'rgba(14,58,70,.42)', side: 'rgba(255,255,255,.13)' },
     ground: ['#f2d6a2', '#dab984', '#b99463'], accent: '#ff9f6e',
     lm: { body: '#2f7f8f', low: '#479da9', line: 'rgba(255,255,255,.32)', accent: '#ff9f6e', outline: 'rgba(14,58,70,.3)' },
-    landmarks: [{ x: 100, draw: drawPavilion }, { x: 400, draw: drawBayBridge }, { x: 700, draw: drawChaobo }, { x: 1000, draw: drawSEZSculpture }, { x: 1300, draw: drawNanaoBridge }, { x: 1600, draw: drawTropicGate }]
+    landmarks: [{ x: 100, draw: drawPavilion }, { x: 700, draw: drawBayBridge }, { x: 1300, draw: drawChaobo }, { x: 1900, draw: drawSEZSculpture }, { x: 2500, draw: drawNanaoBridge }, { x: 3100, draw: drawTropicGate }]
   },
   raoping: {
-    name: '饶平', lmSpan: 1500,
+    name: '饶平', lmSpan: 3000,
     sky: ['#3f95c4', '#6fbdd8', '#b3e0da', '#f7efcf', '#ffe6b0'], sun: '#fff3c4', sunGlow: 'rgba(255,240,190,.68)',
     far: '#a7d6bd', mid: '#75b99c', near: '#569f84', bush: '#3a8a62',
     bldg: { top: '#a8624c', low: '#c77e63', line: 'rgba(255,245,220,.26)', win: 'rgba(255,240,200,.85)', cap: '#ffd27a', outline: 'rgba(74,34,24,.42)', side: 'rgba(255,255,255,.13)' },
     ground: ['#e9cf9a', '#cfb17c', '#b2935f'], accent: '#ffd27a',
     lm: { body: '#a8624c', low: '#c77e63', line: 'rgba(255,245,220,.34)', accent: '#ffd27a', outline: 'rgba(74,34,24,.32)' },
-    landmarks: [{ x: 100, draw: drawShibishan }, { x: 400, draw: drawRaopingTV }, { x: 700, draw: drawDaoyunLou }, { x: 1000, draw: drawDingwei }, { x: 1300, draw: drawTangshang }]
+    landmarks: [{ x: 100, draw: drawShibishan }, { x: 700, draw: drawRaopingTV }, { x: 1300, draw: drawDaoyunLou }, { x: 1900, draw: drawDingwei }, { x: 2500, draw: drawTangshang }]
   }
 };
 const CITY_IDS = Object.keys(CITIES);
