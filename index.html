@@ -558,158 +558,8 @@ function drawBaieTan(cx, by, L) {
   ctx.fillStyle = L.line; for (let i = 0; i < 5; i++) ctx.fillRect(cx - 52 + i * 22, by - 44, 12, 36);
   ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx + 52, by - 60, 4.5, 0, TAU); ctx.fill();
 }
-function drawPingAn(cx, by, L) {
-  const top = by - 228;
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.moveTo(cx - 25, by); ctx.lineTo(cx - 16, top); ctx.lineTo(cx + 16, top); ctx.lineTo(cx + 25, by); ctx.closePath(); ctx.fill();
-  ctx.save(); ctx.clip(); ctx.strokeStyle = L.line; ctx.lineWidth = 1; ctx.beginPath();
-  for (let dx = -15; dx <= 15; dx += 5) { ctx.moveTo(cx + dx * 0.72, top); ctx.lineTo(cx + dx * 1.32, by); }
-  for (let y = top + 18; y < by; y += 20) { ctx.moveTo(cx - 32, y); ctx.lineTo(cx + 32, y); }
-  ctx.stroke(); ctx.restore();
-  ctx.fillStyle = L.low; ctx.beginPath(); ctx.moveTo(cx - 16, top); ctx.lineTo(cx, top - 24); ctx.lineTo(cx + 16, top); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = L.body; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx, top - 24); ctx.lineTo(cx, top - 46); ctx.stroke();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, top - 47, 2.6, 0, TAU); ctx.fill();
-}
-function drawKK100(cx, by, L) {
-  const top = by - 186;
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.moveTo(cx - 21, by); ctx.lineTo(cx - 21, top + 20); ctx.quadraticCurveTo(cx, top - 14, cx + 21, top + 20); ctx.lineTo(cx + 21, by); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = L.line; ctx.lineWidth = 1; ctx.beginPath();
-  for (let dx = -12; dx <= 12; dx += 6) { ctx.moveTo(cx + dx, top + 14); ctx.lineTo(cx + dx, by); }
-  ctx.stroke();
-  ctx.strokeStyle = L.low; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, top - 2); ctx.lineTo(cx, top - 24); ctx.stroke();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, top - 25, 2.2, 0, TAU); ctx.fill();
-}
-function drawSpringBamboo(cx, by, L) {
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.moveTo(cx - 21, by); ctx.bezierCurveTo(cx - 24, by - 100, cx - 14, by - 160, cx, by - 176); ctx.bezierCurveTo(cx + 14, by - 160, cx + 24, by - 100, cx + 21, by); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = L.line; ctx.lineWidth = 1; ctx.beginPath();
-  for (let i = 1; i < 9; i++) { const y = by - i * 19; const hw = 21 * Math.sqrt(Math.max(0.05, 1 - Math.pow((y - (by - 50)) / 126, 2))); ctx.moveTo(cx - hw, y); ctx.quadraticCurveTo(cx, y + 5, cx + hw, y); }
-  ctx.stroke();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, by - 178, 2.6, 0, TAU); ctx.fill();
-}
-function drawDiwang(cx, by, L) {
-  const top = by - 160;
-  ctx.fillStyle = L.body; ctx.fillRect(cx - 24, top, 20, 160); ctx.fillStyle = L.low; ctx.fillRect(cx + 4, top + 12, 20, 148);
-  ctx.fillStyle = L.line; for (let i = 0; i < 4; i++) { ctx.fillRect(cx - 20 + i * 5, top + 8, 1.4, 148); ctx.fillRect(cx + 8 + i * 4, top + 20, 1.4, 136); }
-  ctx.strokeStyle = L.body; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx - 15, top); ctx.lineTo(cx - 15, top - 34); ctx.moveTo(cx + 14, top + 12); ctx.lineTo(cx + 14, top - 18); ctx.stroke();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx - 15, top - 35, 2.2, 0, TAU); ctx.arc(cx + 14, top - 19, 2.2, 0, TAU); ctx.fill();
-}
-function drawUniversiade(cx, by, L) {
-  ctx.fillStyle = L.low; roundRectPath(cx - 58, by - 12, 116, 12, 5); ctx.fill();
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.moveTo(cx - 50, by - 12); ctx.lineTo(cx - 26, by - 44); ctx.lineTo(cx, by - 30); ctx.lineTo(cx + 28, by - 46); ctx.lineTo(cx + 50, by - 12); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.line; ctx.beginPath(); ctx.moveTo(cx - 26, by - 44); ctx.lineTo(cx - 8, by - 12); ctx.lineTo(cx + 8, by - 12); ctx.lineTo(cx, by - 30); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(cx + 28, by - 46); ctx.lineTo(cx + 18, by - 12); ctx.lineTo(cx + 30, by - 12); ctx.lineTo(cx + 40, by - 24); ctx.closePath(); ctx.fill();
-}
-function drawHualianClock(cx, by, L) {
-  const top = by - 104;
-  ctx.fillStyle = L.body; ctx.fillRect(cx - 24, top, 48, 104);
-  ctx.fillStyle = L.low; ctx.fillRect(cx - 28, top - 8, 56, 10);
-  ctx.fillStyle = L.line; for (let i = 0; i < 3; i++) ctx.fillRect(cx - 17 + i * 14, top + 38, 7, 58);
-  ctx.fillStyle = '#fffdf2'; ctx.beginPath(); ctx.arc(cx, top + 18, 13, 0, TAU); ctx.fill();
-  ctx.strokeStyle = L.body; ctx.lineWidth = 2; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(cx, top + 18); ctx.lineTo(cx, top + 9); ctx.moveTo(cx, top + 18); ctx.lineTo(cx + 6, top + 21); ctx.stroke();
-}
-function drawPavilion(cx, by, L) {
-  ctx.fillStyle = L.low; ctx.fillRect(cx - 36, by - 10, 72, 10);
-  ctx.fillStyle = L.body; for (let i = -3; i <= 3; i++) ctx.fillRect(cx + i * 10 - 2, by - 36, 4, 26);
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.moveTo(cx - 46, by - 36); ctx.quadraticCurveTo(cx, by - 50, cx + 46, by - 36); ctx.lineTo(cx + 30, by - 48); ctx.quadraticCurveTo(cx, by - 60, cx - 30, by - 48); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.moveTo(cx - 28, by - 52); ctx.quadraticCurveTo(cx, by - 66, cx + 28, by - 52); ctx.lineTo(cx + 11, by - 70); ctx.lineTo(cx - 11, by - 70); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, by - 74, 4, 0, TAU); ctx.fill();
-}
-function drawBayBridge(cx, by, L) {
-  const deck = by - 48, span = 78;
-  ctx.strokeStyle = L.body; ctx.lineWidth = 6; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(cx - span, deck + 4); ctx.quadraticCurveTo(cx, deck - 8, cx + span, deck + 4); ctx.stroke();
-  ctx.strokeStyle = L.line; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(cx - span, deck + 1); ctx.quadraticCurveTo(cx, deck - 11, cx + span, deck + 1); ctx.stroke(); ctx.lineCap = 'butt';
-  for (const side of [-1, 1]) {
-    const tx = cx + side * 45;
-    ctx.strokeStyle = L.line; ctx.lineWidth = 1; ctx.beginPath();
-    for (const dir of [-1, 1]) for (const off of [12, 24, 36]) { ctx.moveTo(tx, by - 128); ctx.lineTo(tx + dir * off, deck + 1 - (off / span) * 5); }
-    ctx.stroke();
-    ctx.fillStyle = L.body; ctx.fillRect(tx - 8, by - 128, 4, 128); ctx.fillRect(tx + 4, by - 128, 4, 128);
-    ctx.fillRect(tx - 8, by - 112, 16, 4); ctx.fillRect(tx - 9, by - 80, 18, 4);
-  }
-  ctx.fillStyle = L.low; for (let i = -60; i <= 60; i += 24) ctx.fillRect(cx + i - 2, deck + 3, 4, by - deck - 8);
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx - 45, by - 130, 2.2, 0, TAU); ctx.arc(cx + 45, by - 130, 2.2, 0, TAU); ctx.fill();
-}
-function drawChaobo(cx, by, L) {
-  ctx.fillStyle = L.low; roundRectPath(cx - 60, by - 50, 120, 50, 6); ctx.fill();
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.moveTo(cx - 66, by - 50); ctx.quadraticCurveTo(cx - 30, by - 78, cx + 8, by - 62); ctx.quadraticCurveTo(cx + 42, by - 80, cx + 66, by - 50); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.line; ctx.beginPath(); ctx.ellipse(cx, by - 36, 22, 9, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = L.accent; ctx.fillRect(cx - 58, by - 24, 30, 4); ctx.fillRect(cx + 28, by - 24, 30, 4);
-}
-function drawSEZSculpture(cx, by, L) {
-  ctx.fillStyle = L.low; roundRectPath(cx - 26, by - 12, 52, 12, 4); ctx.fill();
-  ctx.strokeStyle = L.accent; ctx.lineWidth = 8; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(cx - 16, by - 14); ctx.quadraticCurveTo(cx - 34, by - 46, cx - 4, by - 72); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(cx + 4, by - 14); ctx.quadraticCurveTo(cx + 30, by - 40, cx + 16, by - 58); ctx.stroke();
-  ctx.strokeStyle = L.body; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(cx - 18, by - 14); ctx.quadraticCurveTo(cx - 8, by - 50, cx - 26, by - 60); ctx.stroke();
-  ctx.lineCap = 'butt';
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx - 4, by - 74, 5, 0, TAU); ctx.fill();
-}
-function drawNanaoBridge(cx, by, L) {
-  const deck = by - 36, span = 96;
-  ctx.strokeStyle = L.body; ctx.lineWidth = 6; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(cx - span, deck + 4); ctx.quadraticCurveTo(cx, deck - 8, cx + span, deck + 4); ctx.stroke();
-  ctx.strokeStyle = L.line; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - span, deck + 1); ctx.quadraticCurveTo(cx, deck - 11, cx + span, deck + 1); ctx.stroke(); ctx.lineCap = 'butt';
-  ctx.fillStyle = L.low; for (let x = -span + 14; x <= span - 14; x += 22) ctx.fillRect(cx + x - 2, deck + 2 - (1 - (x * x) / (span * span)) * 6, 4, by - deck - 6);
-  const top = by - 132;
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.moveTo(cx - 10, deck + 6); ctx.lineTo(cx - 2, top); ctx.lineTo(cx + 3, top); ctx.lineTo(cx + 10, deck + 6); ctx.lineTo(cx + 5, deck + 6); ctx.lineTo(cx + 1, top + 24); ctx.lineTo(cx - 5, deck + 6); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = L.line; ctx.lineWidth = 1.1; ctx.beginPath();
-  for (const dir of [-1, 1]) for (const off of [14, 28, 42, 56]) { ctx.moveTo(cx + dir, top + 6); ctx.lineTo(cx + dir * off, deck - (1 - (off * off) / (span * span)) * 8); }
-  ctx.stroke();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, top - 3, 2.6, 0, TAU); ctx.fill();
-}
-function drawTropicGate(cx, by, L) {
-  ctx.fillStyle = L.low; roundRectPath(cx - 32, by - 12, 64, 12, 5); ctx.fill();
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.moveTo(cx - 11, by - 12); ctx.lineTo(cx - 5, by - 96); ctx.lineTo(cx + 5, by - 96); ctx.lineTo(cx + 11, by - 12); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = L.line; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx, by - 20); ctx.lineTo(cx, by - 96); ctx.stroke();
-  ctx.strokeStyle = L.body; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(cx, by - 120, 24, 0, TAU); ctx.stroke();
-  ctx.strokeStyle = L.line; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(cx - 24, by - 120); ctx.lineTo(cx + 24, by - 120); ctx.moveTo(cx, by - 144); ctx.lineTo(cx, by - 96); ctx.stroke();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, by - 120, 5, 0, TAU); ctx.fill();
-}
-function drawShibishan(cx, by, L) {
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.moveTo(cx - 86, by); ctx.quadraticCurveTo(cx - 40, by - 72, cx - 4, by - 76); ctx.quadraticCurveTo(cx + 34, by - 70, cx + 86, by); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.low; ctx.beginPath(); ctx.moveTo(cx - 20, by - 14); ctx.lineTo(cx - 30, by - 62); ctx.lineTo(cx + 6, by - 70); ctx.lineTo(cx + 22, by - 20); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.line; ctx.beginPath(); ctx.moveTo(cx - 26, by - 60); ctx.lineTo(cx + 6, by - 68); ctx.lineTo(cx + 4, by - 58); ctx.lineTo(cx - 22, by - 52); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.moveTo(cx + 16, by - 70); ctx.quadraticCurveTo(cx + 34, by - 84, cx + 44, by - 70); ctx.lineTo(cx + 36, by - 76); ctx.lineTo(cx + 26, by - 76); ctx.closePath(); ctx.fill();
-  ctx.fillRect(cx + 27, by - 76, 3, 8);
-}
-function drawRaopingTV(cx, by, L) {
-  ctx.strokeStyle = L.body; ctx.lineWidth = 3; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(cx - 12, by); ctx.lineTo(cx - 2, by - 122); ctx.moveTo(cx + 12, by); ctx.lineTo(cx + 2, by - 122); ctx.stroke();
-  ctx.lineWidth = 1.6; ctx.beginPath(); for (let i = 1; i <= 7; i++) { const y = by - i * 15, w = 12 - i * 1.3; ctx.moveTo(cx - w, y); ctx.lineTo(cx + w, y); } ctx.stroke();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, by - 80, 11, 0, TAU); ctx.fill();
-  ctx.fillStyle = L.line; ctx.beginPath(); ctx.arc(cx - 3, by - 84, 3.5, 0, TAU); ctx.fill();
-  ctx.strokeStyle = L.body; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(cx, by - 122); ctx.lineTo(cx, by - 152); ctx.stroke();
-  ctx.lineCap = 'butt';
-  ctx.fillStyle = L.low; ctx.beginPath(); ctx.ellipse(cx, by - 2, 20, 4, 0, 0, TAU); ctx.fill();
-}
-function drawDaoyunLou(cx, by, L) {
-  const cy = by - 40, R = 46;
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.arc(cx, cy, R, Math.PI, 0); ctx.lineTo(cx + R, by); ctx.lineTo(cx - R, by); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, cy, R + 5, Math.PI, 0); ctx.lineTo(cx + R + 2, cy + 5); ctx.lineTo(cx - R - 2, cy + 5); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.low; ctx.beginPath(); ctx.arc(cx, cy + 4, R - 13, Math.PI, 0); ctx.lineTo(cx + R - 15, by - 4); ctx.lineTo(cx - R + 15, by - 4); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.line; for (let i = -3; i <= 3; i++) { const a = Math.PI + (i + 3) * Math.PI / 6; ctx.fillRect(cx + Math.cos(a) * (R - 5) - 2, cy + 10 + Math.sin(a) * 2, 4, 5); }
-  ctx.fillStyle = L.body; ctx.fillRect(cx - 8, by - 34, 16, 34);
-  ctx.fillStyle = L.line; ctx.fillRect(cx - 12, cy + 12, 24, 2);
-}
-function drawDingwei(cx, by, L) {
-  ctx.fillStyle = L.low; ctx.fillRect(cx - 26, by - 12, 52, 12); ctx.fillRect(cx - 18, by - 20, 36, 8);
-  ctx.fillStyle = L.body; ctx.beginPath(); ctx.moveTo(cx - 12, by - 20); ctx.lineTo(cx - 8, by - 68); ctx.lineTo(cx + 8, by - 68); ctx.lineTo(cx + 12, by - 20); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.moveTo(cx + 8, by - 68); ctx.lineTo(cx + 30, by - 60); ctx.lineTo(cx + 8, by - 50); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, by - 76, 5, 0, TAU); ctx.fill();
-  ctx.fillStyle = L.line; ctx.beginPath(); ctx.arc(cx, by - 76, 2, 0, TAU); ctx.fill();
-}
-function drawTangshang(cx, by, L) {
-  ctx.fillStyle = L.low; roundRectPath(cx - 56, by - 44, 112, 44, 6); ctx.fill();
-  ctx.fillStyle = L.body; ctx.fillRect(cx - 40, by - 108, 30, 64); ctx.fillRect(cx + 8, by - 132, 32, 88);
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.moveTo(cx - 46, by - 44); ctx.quadraticCurveTo(cx, by - 60, cx + 56, by - 44); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#fff7e0'; ctx.beginPath(); ctx.ellipse(cx, by - 52, 20, 9, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(cx, by - 52, 4, 0, TAU); ctx.fill();
-  ctx.fillStyle = L.line; for (let i = 0; i < 3; i++) { ctx.fillRect(cx - 35 + i * 8, by - 100, 2, 54); ctx.fillRect(cx + 14 + i * 8, by - 124, 2, 78); }
-}
-
 /* ============================================================
-   候选新地图「潮州 · 古城水乡」（水墨古城风，仅存在于候选预览文件）
+   潮州 · 古城水乡（水墨古城风，已并入正式版）
    —— 远山墨峦 / 韩江碧水 / 白墙黛瓦 / 乌篷船 / 红灯笼 / 青石板路
    —— 五座潮州地标（等距 600，lmSpan 3000）：广济桥 / 广济门城楼 / 牌坊街牌坊 / 开元寺塔 / 韩文公祠
 ============================================================ */
@@ -2017,35 +1867,8 @@ const CITIES = {
     bldg: { top: '#3d8b99', low: '#5ba6ae', line: 'rgba(255,255,255,.22)', win: 'rgba(255,228,164,.85)', cap: '#ffd489', outline: 'rgba(16,58,70,.42)', side: 'rgba(255,255,255,.13)' },
     ground: ['#e2bd76', '#c99d58', '#a87f43'], accent: '#ffd23f',
     lm: { body: '#3c8a99', low: '#5ba6ae', line: 'rgba(255,255,255,.32)', accent: '#ffd489', outline: 'rgba(16,58,70,.3)' },
-    // 7 个地标固定在地图坐标上，等距 600（一圈 4200；x = 100 + 600·k，首尾环绕间距同为 600）；与深圳等地标同层——锁定远景层 scroll.far 0.12 视差，画在近景楼群之前/之后即被近景楼群遮挡，不挡在前面；约每 20–22 秒经过一座；高层塔楼已加高 25%
+    // 7 个地标固定在地图坐标上，等距 600（一圈 4200；x = 100 + 600·k，首尾环绕间距同为 600）；与潮州 / 重庆地标同层——锁定远景层 scroll.far 0.12 视差，画在近景楼群之前/之后即被近景楼群遮挡，不挡在前面；约每 20–22 秒经过一座；高层塔楼已加高 25%
     landmarks: [{ x: 100, draw: drawGzStep }, { x: 700, draw: drawGzRoofHall }, { x: 1300, draw: drawGzCanton }, { x: 1900, draw: drawGzBridge }, { x: 2500, draw: drawGzTwin }, { x: 3100, draw: drawGzComplex }, { x: 3700, draw: drawGzDiagrid }]
-  },
-  shenzhen: {
-    name: '深圳', lmSpan: 3600,
-    sky: ['#2a74cf', '#4fa8e8', '#93d6f2', '#d9f1ef', '#eef8dc'], sun: '#f4ffd9', sunGlow: 'rgba(226,248,255,.68)',
-    far: '#93c9e4', mid: '#5a9bc7', near: '#3f82b3', bush: '#2f857f',
-    bldg: { top: '#345f9c', low: '#4a7bb5', line: 'rgba(255,255,255,.22)', win: 'rgba(214,242,255,.85)', cap: '#ffe08a', outline: 'rgba(16,44,84,.44)', side: 'rgba(255,255,255,.13)' },
-    ground: ['#cfe3ec', '#a9c7d6', '#84a8bd'], accent: '#ffe08a',
-    lm: { body: '#335e9b', low: '#4a7bb5', line: 'rgba(255,255,255,.34)', accent: '#ffe08a', outline: 'rgba(16,44,84,.32)' },
-    landmarks: [{ x: 100, draw: drawPingAn }, { x: 700, draw: drawKK100 }, { x: 1300, draw: drawSpringBamboo }, { x: 1900, draw: drawDiwang }, { x: 2500, draw: drawUniversiade }, { x: 3100, draw: drawHualianClock }]
-  },
-  shantou: {
-    name: '汕头', lmSpan: 3600,
-    sky: ['#1f9fb8', '#56c4d4', '#a5e6e2', '#fff0cf', '#ffd9b0'], sun: '#fff0c2', sunGlow: 'rgba(255,236,190,.7)',
-    far: '#8fd6d2', mid: '#58b4b0', near: '#3f9a99', bush: '#2f8f7d',
-    bldg: { top: '#2f7f8f', low: '#479da9', line: 'rgba(255,255,255,.22)', win: 'rgba(255,236,190,.85)', cap: '#ff9f6e', outline: 'rgba(14,58,70,.42)', side: 'rgba(255,255,255,.13)' },
-    ground: ['#f2d6a2', '#dab984', '#b99463'], accent: '#ff9f6e',
-    lm: { body: '#2f7f8f', low: '#479da9', line: 'rgba(255,255,255,.32)', accent: '#ff9f6e', outline: 'rgba(14,58,70,.3)' },
-    landmarks: [{ x: 100, draw: drawPavilion }, { x: 700, draw: drawBayBridge }, { x: 1300, draw: drawChaobo }, { x: 1900, draw: drawSEZSculpture }, { x: 2500, draw: drawNanaoBridge }, { x: 3100, draw: drawTropicGate }]
-  },
-  raoping: {
-    name: '饶平', lmSpan: 3000,
-    sky: ['#3f95c4', '#6fbdd8', '#b3e0da', '#f7efcf', '#ffe6b0'], sun: '#fff3c4', sunGlow: 'rgba(255,240,190,.68)',
-    far: '#a7d6bd', mid: '#75b99c', near: '#569f84', bush: '#3a8a62',
-    bldg: { top: '#a8624c', low: '#c77e63', line: 'rgba(255,245,220,.26)', win: 'rgba(255,240,200,.85)', cap: '#ffd27a', outline: 'rgba(74,34,24,.42)', side: 'rgba(255,255,255,.13)' },
-    ground: ['#e9cf9a', '#cfb17c', '#b2935f'], accent: '#ffd27a',
-    lm: { body: '#a8624c', low: '#c77e63', line: 'rgba(255,245,220,.34)', accent: '#ffd27a', outline: 'rgba(74,34,24,.32)' },
-    landmarks: [{ x: 100, draw: drawShibishan }, { x: 700, draw: drawRaopingTV }, { x: 1300, draw: drawDaoyunLou }, { x: 1900, draw: drawDingwei }, { x: 2500, draw: drawTangshang }]
   },
   chaozhou: {
     name: '潮州', lmSpan: 3000, ancient: true,
@@ -2067,7 +1890,7 @@ const CITIES = {
   }
 };
 const CITY_IDS = Object.keys(CITIES);
-const CITY_INDEX = { guangzhou: 0, shenzhen: 1, shantou: 2, raoping: 3, chaozhou: 4, chongqing: 5 };
+const CITY_INDEX = { guangzhou: 0, chaozhou: 1, chongqing: 2 };
 if (!CITIES[store.city]) store.city = 'guangzhou';
 let cityId = store.city;
 let city = CITIES[cityId];
@@ -8777,14 +8600,14 @@ function drawMenu() {
   // 天气覆盖层（雨、雾、闪电、风与落叶），位于菜单 UI 之下
   drawWeatherOverlay();
 
-  spaced('SIX CITIES · RUSH HOUR', W / 2, 28, 10.5, 'rgba(255,255,255,.9)', 2.2, 800);
+  spaced('THREE CITIES · RUSH HOUR', W / 2, 28, 10.5, 'rgba(255,255,255,.9)', 2.2, 800);
   text('上班快跑', W / 2, 86, 72, '#143c47', 'center', 900, '#143c47', 10.5);
   text('上班快跑', W / 2, 86, 72, '#ffe16a', 'center', 900);
   text('踩着滑板去上班 · 攒金币换座驾逐档加速', W / 2, 138, 13.5, '#fffdf2', 'center', 800, 'rgba(10,40,50,.55)', 3.5);
 
   // 城市
   text('选择城市', W / 2, 164, 11, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
-  const cityW = 64, gap = 6, total = cityW * CITY_IDS.length + gap * (CITY_IDS.length - 1), x0 = (W - total) / 2;
+  const cityW = 92, gap = 8, total = cityW * CITY_IDS.length + gap * (CITY_IDS.length - 1), x0 = (W - total) / 2;
   for (let i = 0; i < CITY_IDS.length; i++) {
     const id = CITY_IDS[i], x = x0 + i * (cityW + gap), y = 175, w = cityW, h = 34;
     const sel = id === cityId;
@@ -9314,7 +9137,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (state === 'menu') {
     const lay = menuLayout();
-    const cityW = 64, gap = 6, total = cityW * CITY_IDS.length + gap * (CITY_IDS.length - 1), x0 = (W - total) / 2;
+    const cityW = 92, gap = 8, total = cityW * CITY_IDS.length + gap * (CITY_IDS.length - 1), x0 = (W - total) / 2;
     for (let i = 0; i < CITY_IDS.length; i++) {
       if (inRect(p.x, p.y, x0 + i * (cityW + gap), 175, cityW, 34)) { selectCity(CITY_IDS[i]); return; }
     }
