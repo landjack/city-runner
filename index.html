@@ -1859,6 +1859,998 @@ function drawNightBackdrop() {
   ctx.fillStyle = mg; ctx.fillRect(VX0, CQ_QUAY - 34, VX1 - VX0, GROUND + 6 - (CQ_QUAY - 34));
 }
 
+const NA_PAL = {
+  sea0: '#1f95c4', sea1: '#35b7d2', sea2: '#63d8d2', sea3: '#8ce8d8',
+  sand0: '#e9d29c', sand1: '#f7e6b8', sand2: '#f2d9a2',
+  trunk: '#9a7448', trunkDark: '#7d5c38',
+  leaf: '#2f9e5b', leaf2: '#49bb6c',
+  stone: '#b9b0a2', stoneLow: '#9a9082', stoneDark: '#7f7568'
+};
+const NA_UMB = ['#ff6b5e', '#ffd34d', '#3fc7d4', '#ff9f4a', '#7ad06a', '#f06fa0'];
+const NA_WALLS = ['#fff7e8', '#ffe6d2', '#eaf8ef', '#fff0bf', '#f9dde6'];
+const NA_ROOFS = ['#e2724e', '#d9b06a', '#3fa9b0', '#e2724e'];
+const NA_HZ = GROUND - 150;     // 海平线
+const NA_SHORE = GROUND - 56;   // 海岸线（海水与沙滩交界）
+
+function makeNaRow(seed, span, minW, maxW, minH, maxH) {
+  const r = mulberry(seed); const arr = []; let x = 0, k = 0;
+  while (x < span - maxW - 8) {
+    const roll = r();
+    const w = minW + r() * (maxW - minW), h = minH + r() * (maxH - minH);
+    const kind = roll < 0.24 ? 'palm' : (roll < 0.36 ? 'gap' : 'villa');
+    arr.push({ x, w, h, o: r(), k: k++, kind, lean: (r() < 0.5 ? -1 : 1) * (0.05 + r() * 0.14) });
+    x += w + 3 + r() * 8;
+  }
+  return { arr, span: x + 10 };
+}
+const NA_NEAR = makeNaRow(6427, 900, 44, 72, 38, 56);
+const NA_BEACH = (() => {
+  const r = mulberry(7311); const arr = []; let x = 0;
+  while (x < 640) { arr.push({ x, o: r(), k: (r() * 6) | 0 }); x += 46 + r() * 56; }
+  return { arr, span: x + 20 };
+})();
+
+/* ---------- 远处海岛 ---------- */
+function drawNaIslands() {
+  const VX0 = viewWorldLeft() - 60, VX1 = viewWorldRight() + 60;
+  const shift = scroll.far * 0.45;
+  const layers = [
+    { col: 'rgba(150,208,214,.60)', amp: 30, seed: 2.2, sp: 0.5, w: 0.011 },
+    { col: 'rgba(112,184,188,.82)', amp: 42, seed: 6.4, sp: 0.75, w: 0.014 }
+  ];
+  for (const L of layers) {
+    const sh = shift * L.sp;
+    ctx.beginPath();
+    ctx.moveTo(VX0 - 20, NA_HZ + 4);
+    for (let sx = VX0 - 20; sx <= VX1 + 20; sx += 8) {
+      const x = sx + sh;
+      const h = 0.55 * Math.sin(x * L.w + L.seed) + 0.3 * Math.sin(x * L.w * 2.3 + L.seed * 2.1) + 0.15 * Math.sin(x * L.w * 5.1 + L.seed * 3.7);
+      const p = Math.max(0, 0.35 + 0.65 * h);
+      ctx.lineTo(sx, NA_HZ + 2 - L.amp * p * p);
+    }
+    ctx.lineTo(VX1 + 20, NA_HZ + 4);
+    ctx.closePath();
+    ctx.fillStyle = L.col; ctx.fill();
+  }
+  // 岛上椰影（淡色剪影）
+  for (let k = 0; k < 6; k++) {
+    const sx = mod(k * 173 + 60 - shift * 0.9, 900) - 160;
+    if (sx < VX0 - 20 || sx > VX1 + 20) continue;
+    drawNaPalm(sx, NA_HZ + 2, 0.3 + (k % 2) * 0.07, k, (k % 2 ? 1 : -1) * 0.1, 'rgba(74,150,152,.6)', 'rgba(74,150,152,.6)', 'rgba(74,150,152,.6)');
+  }
+}
+
+/* ---------- 碧海 + 浪花 ---------- */
+function drawNaSea() {
+  const VX0 = viewWorldLeft() - 60, VX1 = viewWorldRight() + 60;
+  const g = ctx.createLinearGradient(0, NA_HZ, 0, NA_SHORE);
+  g.addColorStop(0, NA_PAL.sea0); g.addColorStop(0.35, NA_PAL.sea1); g.addColorStop(0.75, NA_PAL.sea2); g.addColorStop(1, NA_PAL.sea3);
+  ctx.fillStyle = g; ctx.fillRect(VX0, NA_HZ, VX1 - VX0, NA_SHORE - NA_HZ + 2);
+  // 海平线亮带
+  ctx.fillStyle = 'rgba(255,250,225,.6)'; ctx.fillRect(VX0, NA_HZ - 0.5, VX1 - VX0, 2);
+  // 波光
+  const sh = scroll.far;
+  for (let i = 0; i < 10; i++) {
+    const t = i / 9;
+    const y = NA_HZ + 12 + t * (NA_SHORE - NA_HZ - 24);
+    const step = 110 + t * 44;
+    const off = mod(sh * (0.4 + t * 0.5) + i * 53, step);
+    const seg = 10 + t * 26;
+    ctx.fillStyle = `rgba(255,255,255,${(0.12 + t * 0.2).toFixed(3)})`;
+    for (let x = VX0 - off; x < VX1 + step; x += step) {
+      roundRectPath(x, y + Math.sin(time * 1.5 + i * 1.1) * 1.1, seg, 1.6 + t * 1.3, 1); ctx.fill();
+    }
+  }
+  // 日光碎金
+  for (let k = 0; k < 7; k++) {
+    const yy = NA_HZ + 9 + k * 8;
+    const ww = 26 - k * 2.4;
+    const xx = 338 - ww / 2 + Math.sin(time * 1.2 + k * 1.8) * 5 + Math.sin(sh * 0.03 + k) * 4;
+    ctx.fillStyle = `rgba(255,248,214,${(0.42 - k * 0.045).toFixed(3)})`;
+    roundRectPath(xx, yy, ww, 2.2, 1.1); ctx.fill();
+  }
+  // 近岸浪花白沫带
+  for (let k = 0; k < 3; k++) {
+    const y = NA_SHORE - 7 + k * 4.4;
+    ctx.strokeStyle = `rgba(255,255,255,${(0.78 - k * 0.2).toFixed(2)})`;
+    ctx.lineWidth = 2.3 - k * 0.5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    const ph = time * (1.2 + k * 0.3) + scroll.far * 0.6;
+    for (let x = VX0 - 10; x <= VX1 + 10; x += 7) {
+      const yy = y + Math.sin(x * 0.09 + ph + k * 1.7) * 1.7 + Math.sin(x * 0.21 - ph * 0.6) * 0.8;
+      if (x === VX0 - 10) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  }
+}
+
+/* ---------- 帆船 / 海鸥 ---------- */
+function drawNaSailboat(x, y, s, flip, sail, hull) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(flip ? -s : s, s);
+  ctx.fillStyle = 'rgba(20,80,110,.18)'; ctx.beginPath(); ctx.ellipse(0, 6, 17, 2.6, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = hull || '#fff6e6';
+  ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(15, 0); ctx.lineTo(10, 6); ctx.lineTo(-11, 6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(-12, 3.4, 24, 1.4);
+  ctx.strokeStyle = '#8a6a48'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-1, 0); ctx.lineTo(-1, -28); ctx.stroke();
+  ctx.fillStyle = sail || '#ffffff';
+  ctx.beginPath(); ctx.moveTo(0, -27); ctx.quadraticCurveTo(14, -14, 12, -3); ctx.lineTo(0, -3); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,120,90,.85)';
+  ctx.beginPath(); ctx.moveTo(0, -24); ctx.quadraticCurveTo(9, -13, 8, -6); ctx.lineTo(0, -6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fffdf4';
+  ctx.beginPath(); ctx.moveTo(-3, -24); ctx.lineTo(-11, -4); ctx.lineTo(-3, -4); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawNaSeaProps() {
+  const sh = scroll.far;
+  const b1 = mod(90 - sh * 0.3 + time * 3.0, W + 240) - 120;
+  const b2 = mod(330 - sh * 0.22 - time * 2.2, W + 300) - 150;
+  const b3 = mod(520 - sh * 0.36 + time * 1.6, W + 360) - 180;
+  drawNaSailboat(b1, NA_HZ + 32, 0.9, false, '#ffffff', '#ff8a5c');
+  drawNaSailboat(b2, NA_HZ + 52, 1.15, true, '#fff6c9', '#3fb6c9');
+  drawNaSailboat(b3, NA_HZ + 22, 0.62, false, '#ffe9ef', '#ffd34d');
+  // 海鸥
+  ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    const gx = mod(i * 127 + 40 - sh * 0.5 + time * 14, W + 80) - 40;
+    const gy = NA_HZ - 46 - i * 13 + Math.sin(time * 1.7 + i * 2.2) * 5;
+    const w = 5 + (i % 2) * 2;
+    ctx.beginPath(); ctx.moveTo(gx - w, gy - 1.5); ctx.quadraticCurveTo(gx - w * 0.4, gy - 3.2, gx, gy); ctx.quadraticCurveTo(gx + w * 0.4, gy - 3.2, gx + w, gy - 1.5); ctx.stroke();
+  }
+}
+
+/* ---------- 沙滩 + 遮阳伞 ---------- */
+function drawNaUmbrella(x, y, s, k) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  // 浴巾
+  ctx.save(); ctx.translate(9, 1); ctx.rotate(-0.08);
+  ctx.fillStyle = k % 2 ? '#ffe9a8' : '#bfeef2'; ctx.fillRect(0, 0, 22, 6);
+  ctx.fillStyle = 'rgba(255,255,255,.65)'; ctx.fillRect(3, 0, 3, 6); ctx.fillRect(11, 0, 3, 6);
+  ctx.restore();
+  // 伞杆
+  ctx.strokeStyle = '#a8865a'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -21); ctx.stroke();
+  // 彩条伞面
+  const col = NA_UMB[k % NA_UMB.length], col2 = '#fffdf4';
+  const R = 17;
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 ? col2 : col;
+    ctx.beginPath(); ctx.moveTo(0, -21);
+    ctx.arc(0, -21, R, Math.PI + (i * Math.PI) / 4, Math.PI + ((i + 1) * Math.PI) / 4);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(120,80,40,.16)'; ctx.beginPath(); ctx.ellipse(0, 1.6, R * 0.9, 2.6, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function drawNaBeach() {
+  const VX0 = viewWorldLeft() - 60, VX1 = viewWorldRight() + 60;
+  const g = ctx.createLinearGradient(0, NA_SHORE, 0, GROUND + 8);
+  g.addColorStop(0, NA_PAL.sand0); g.addColorStop(0.16, NA_PAL.sand1); g.addColorStop(1, NA_PAL.sand2);
+  ctx.fillStyle = g; ctx.fillRect(VX0, NA_SHORE, VX1 - VX0, GROUND + 8 - NA_SHORE);
+  ctx.fillStyle = 'rgba(255,252,236,.55)'; ctx.fillRect(VX0, NA_SHORE - 1, VX1 - VX0, 2.4);
+  // 沙滩上的遮阳伞
+  const row = NA_BEACH, shift = -mod(scroll.far, row.span);
+  for (let pass = 0; pass < 2; pass++) {
+    const ox = shift + pass * row.span;
+    if (ox > VX1 + 40 || ox + row.span < VX0 - 40) continue;
+    for (const b of row.arr) {
+      const bx = ox + b.x;
+      if (bx < VX0 - 50 || bx > VX1 + 50) continue;
+      drawNaUmbrella(bx, NA_SHORE + 12 + b.o * 10, 0.7 + b.o * 0.34, b.k);
+    }
+  }
+}
+
+/* ---------- 椰子树 ---------- */
+function drawNaPalm(x, baseY, s, o, lean, leafCol, trunkCol, leafCol2) {
+  const P = NA_PAL;
+  ctx.save(); ctx.translate(x, baseY); ctx.scale(s, s);
+  const L = lean || 0;
+  const tx = L * 46, ty = -70;
+  ctx.strokeStyle = trunkCol || P.trunk; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(L * 10, -38, tx, ty); ctx.stroke();
+  if (!trunkCol) {
+    ctx.strokeStyle = P.trunkDark; ctx.lineWidth = 1.2;
+    for (let i = 1; i < 5; i++) {
+      const t = i / 5, px = 2 * (1 - t) * t * (L * 10) + t * t * tx, py = 2 * (1 - t) * t * (-38) + t * t * ty;
+      ctx.beginPath(); ctx.moveTo(px - 3.2, py); ctx.lineTo(px + 3.2, py); ctx.stroke();
+    }
+    ctx.fillStyle = '#7a5a34';
+    ctx.beginPath(); ctx.arc(tx - 3, ty + 4, 2.6, 0, TAU); ctx.arc(tx + 3, ty + 4.4, 2.4, 0, TAU); ctx.fill();
+  }
+  const leaf = leafCol || P.leaf, leaf2 = leafCol2 || leafCol || P.leaf2;
+  const fr = [[-1, -0.15, 30], [1, -0.15, 30], [-0.92, 0.32, 27], [0.92, 0.32, 27], [-0.6, 0.72, 23], [0.6, 0.72, 23], [0, -0.62, 22]];
+  for (let i = 0; i < fr.length; i++) {
+    const [dx, dy, len] = fr[i];
+    ctx.strokeStyle = i % 2 ? leaf : leaf2; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(tx, ty);
+    const ex = tx + dx * len, ey = ty + dy * len + 6;
+    ctx.quadraticCurveTo(tx + dx * len * 0.62, ty + dy * len * 0.35 - 9, ex, ey);
+    ctx.stroke();
+    if (!leafCol) {
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(tx + dx * len * 0.7, ty + dy * len * 0.5 - 3); ctx.quadraticCurveTo(tx + dx * len * 0.9, ty + dy * len * 0.7 + 2, ex + dx * 4, ey + 5); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/* ---------- 海滨度假屋 / 小店 ---------- */
+function drawNaVilla(x, baseY, w, h, tone, o, k) {
+  const top = baseY - h;
+  const wall = NA_WALLS[k % NA_WALLS.length];
+  const roofC = NA_ROOFS[k % NA_ROOFS.length];
+  ctx.fillStyle = wall; ctx.fillRect(x, top, w, h);
+  ctx.fillStyle = 'rgba(150,110,70,.12)'; ctx.fillRect(x + w * 0.74, top, w * 0.26, h);
+  ctx.fillStyle = 'rgba(150,110,70,.20)'; ctx.fillRect(x, baseY - 4, w, 4);
+  if (o < 0.72) {
+    const rh = 8 + (o < 0.36 ? 3 : 0), ov = 5;
+    ctx.fillStyle = roofC;
+    ctx.beginPath();
+    ctx.moveTo(x - ov, top + 1); ctx.lineTo(x + 2, top - rh); ctx.lineTo(x + w - 2, top - rh); ctx.lineTo(x + w + ov, top + 1); ctx.closePath(); ctx.fill();
+    if (roofC === '#d9b06a') {
+      ctx.strokeStyle = '#b98f4e'; ctx.lineWidth = 1.4;
+      for (let xx = x - 2; xx < x + w + 2; xx += 5) { ctx.beginPath(); ctx.moveTo(xx, top + 0.6); ctx.lineTo(xx + 1, top + 3.4); ctx.stroke(); }
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(x + 3, top - rh, w - 6, 1.6);
+      ctx.strokeStyle = 'rgba(120,60,40,.22)'; ctx.lineWidth = 1;
+      for (let xx = x + 6; xx < x + w - 4; xx += 8) { ctx.beginPath(); ctx.moveTo(xx, top - rh + 2); ctx.lineTo(xx - 1, top); ctx.stroke(); }
+    }
+  } else {
+    ctx.fillStyle = '#fffdf6'; ctx.fillRect(x - 2, top - 6, w + 4, 7);
+    ctx.fillStyle = 'rgba(80,180,200,.55)'; ctx.fillRect(x + 2, top - 5.4, w - 4, 3);
+    ctx.fillStyle = 'rgba(150,110,70,.2)'; ctx.fillRect(x - 2, top, w + 4, 1.6);
+  }
+  // 海蓝大玻璃窗
+  const wn = w > 46 ? 2 : 1;
+  for (let i = 0; i < wn; i++) {
+    const wx = x + w * (wn === 1 ? 0.5 : (i === 0 ? 0.30 : 0.68)) - 6.5;
+    const wy = top + h * 0.30;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(wx - 1.4, wy - 1.4, 15.8, 13.8);
+    ctx.fillStyle = '#49bfd4'; ctx.fillRect(wx, wy, 13, 11);
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    ctx.beginPath(); ctx.moveTo(wx + 2, wy + 11); ctx.lineTo(wx + 8, wy); ctx.lineTo(wx + 11, wy); ctx.lineTo(wx + 5, wy + 11); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(wx + 6, wy, 1.2, 11);
+  }
+  // 门 + 条纹雨棚
+  if (h > 42) {
+    const dx = x + w * 0.5 - 5.5;
+    ctx.fillStyle = '#2fa3b8'; ctx.fillRect(dx, baseY - 16, 11, 16);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(dx + 1.4, baseY - 14.6, 3.4, 13);
+    const ax = dx - 6, aw = 23;
+    for (let s = 0; s < 5; s++) {
+      ctx.fillStyle = s % 2 ? '#fffdf4' : '#ff7a59';
+      ctx.beginPath(); ctx.moveTo(ax + (aw / 5) * s, baseY - 17); ctx.lineTo(ax + (aw / 5) * (s + 1), baseY - 17);
+      ctx.lineTo(ax + 3 + (aw / 5) * (s + 1), baseY - 23); ctx.lineTo(ax + 3 + (aw / 5) * s, baseY - 23); ctx.closePath(); ctx.fill();
+    }
+  }
+  // 冲浪板 / 救生圈
+  if (o > 0.55) {
+    ctx.save(); ctx.translate(x + w - 9, baseY - 13); ctx.rotate(0.18);
+    ctx.fillStyle = NA_UMB[k % NA_UMB.length]; ctx.beginPath(); ctx.ellipse(0, 0, 3.4, 13, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(-0.7, -11, 1.4, 22); ctx.restore();
+  } else if (o < 0.24) {
+    ctx.strokeStyle = '#ff5d52'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x + 11, top + h * 0.52, 5, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = '#fffdf4'; ctx.lineWidth = 1.6; ctx.setLineDash([3.2, 3.2]); ctx.beginPath(); ctx.arc(x + 11, top + h * 0.52, 5, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // 串灯
+  if (o > 0.78) {
+    ctx.strokeStyle = 'rgba(120,90,60,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, top - 3); ctx.quadraticCurveTo(x + w * 0.5, top + 3, x + w, top - 3); ctx.stroke();
+    const cols = ['#ffd34d', '#ff7a59', '#3fc7d4', '#7ad06a'];
+    for (let i = 0; i < 4; i++) {
+      const t = (i + 0.5) / 4, lx = x + w * t, ly = top - 3 + Math.sin(t * Math.PI) * 4.2;
+      ctx.fillStyle = cols[i]; ctx.beginPath(); ctx.arc(lx, ly, 1.9, 0, TAU); ctx.fill();
+    }
+  }
+}
+
+/* ---------- 近景：椰林 + 度假屋 ---------- */
+function drawNaNearRow(baseY) {
+  const row = NA_NEAR, shift = -mod(scroll.near, row.span);
+  const xl = viewWorldLeft() - 50, xr = viewWorldRight() + 50;
+  for (let pass = 0; pass < 2; pass++) {
+    const ox = shift + pass * row.span;
+    if (ox > xr || ox + row.span < xl) continue;
+    for (const b of row.arr) {
+      const bx = ox + b.x;
+      if (bx + b.w < xl - 80 || bx > xr + 80) continue;
+      if (b.kind === 'gap') continue;
+      if (b.kind === 'palm') { drawNaPalm(bx + b.w * 0.5, baseY, 0.85 + b.o * 0.38, b.o, b.lean); continue; }
+      drawNaVilla(bx, baseY, b.w, b.h, b.tone, b.o, b.k);
+    }
+  }
+}
+
+/* ---------- 海岛地标（沿用 gzFrame 的锚定方式） ---------- */
+function naFrame(cx, by, w, h, s, fn) {
+  ctx.save();
+  ctx.translate(cx - (w * s) / 2, by - h * s);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  fn(1 / s);
+  ctx.restore();
+}
+
+/* 1) 南澳大桥：双塔斜拉桥 */
+function drawNaBridge(cx, by, L) {
+  const w = 214, h = 126, s = 1.0;
+  naFrame(cx, by, w, h, s, () => {
+    const deckY = (x) => 74 - 5 * Math.sin((x / w) * Math.PI);
+    // 桥墩
+    for (const px of [26, 96, 178]) {
+      ctx.fillStyle = L.stone; ctx.fillRect(px - 4.5, deckY(px) + 4, 9, 126 - deckY(px) - 4);
+      ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(px - 4.5, deckY(px) + 4, 2.6, 126 - deckY(px) - 4);
+      ctx.fillStyle = 'rgba(60,50,40,.2)'; ctx.fillRect(px + 1.8, deckY(px) + 4, 2.7, 126 - deckY(px) - 4);
+    }
+    // 桥塔（双塔）
+    for (const px of [64, 150]) {
+      ctx.strokeStyle = L.body; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(px - 8, deckY(px) + 2); ctx.lineTo(px, 10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px + 8, deckY(px) + 2); ctx.lineTo(px, 10); ctx.stroke();
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(px - 4.6, 30); ctx.lineTo(px + 4.6, 30); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px - 6.4, 48); ctx.lineTo(px + 6.4, 48); ctx.stroke();
+      ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(px, 8, 2.6, 0, TAU); ctx.fill();
+      // 斜拉索
+      ctx.strokeStyle = 'rgba(255,255,255,.82)'; ctx.lineWidth = 1.1;
+      for (let d = 10; d <= 42; d += 8) {
+        for (const sg of [-1, 1]) {
+          const ex = px + sg * d, ey = deckY(ex) - 2;
+          ctx.beginPath(); ctx.moveTo(px, 13); ctx.lineTo(ex, ey); ctx.stroke();
+        }
+      }
+    }
+    // 桥面（微拱）
+    ctx.beginPath();
+    ctx.moveTo(2, deckY(2));
+    for (let x = 2; x <= w - 2; x += 6) ctx.lineTo(x, deckY(x));
+    ctx.lineTo(w - 2, deckY(w - 2) + 5.6);
+    for (let x = w - 2; x >= 2; x -= 6) ctx.lineTo(x, deckY(x) + 5.6);
+    ctx.closePath(); ctx.fillStyle = L.body; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); for (let x = 2; x <= w - 2; x += 6) { if (x === 2) ctx.moveTo(x, deckY(x) + 5.4); else ctx.lineTo(x, deckY(x) + 5.4); } ctx.stroke();
+    // 栏杆
+    ctx.strokeStyle = L.low; ctx.lineWidth = 1.4;
+    ctx.beginPath(); for (let x = 4; x <= w - 4; x += 6) { if (x === 4) ctx.moveTo(x, deckY(x) - 4.6); else ctx.lineTo(x, deckY(x) - 4.6); } ctx.stroke();
+    for (let x = 6; x < w - 4; x += 12) { ctx.beginPath(); ctx.moveTo(x, deckY(x) - 4.6); ctx.lineTo(x, deckY(x) - 0.4); ctx.stroke(); }
+    // 桥上的小车
+    const cars = [[38, '#ff7a59'], [112, '#3fc7d4'], [168, '#ffd34d']];
+    for (const [cx2, col] of cars) {
+      const cy = deckY(cx2) - 4.6;
+      ctx.fillStyle = col; roundRectPath(cx2 - 6, cy - 4.4, 12, 4.8, 1.6); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.65)'; roundRectPath(cx2 - 3.6, cy - 5.6, 7.2, 2.2, 1); ctx.fill();
+    }
+  });
+}
+
+/* 2) 灯塔：红白条纹塔 + 礁石小岛 */
+function drawNaLighthouse(cx, by, L) {
+  const w = 86, h = 130, s = 1.0;
+  naFrame(cx, by, w, h, s, () => {
+    const mx = w / 2;
+    // 礁石
+    ctx.fillStyle = L.stoneLow;
+    ctx.beginPath(); ctx.moveTo(8, 130); ctx.quadraticCurveTo(12, 112, 26, 110); ctx.quadraticCurveTo(36, 104, 46, 108);
+    ctx.quadraticCurveTo(62, 104, 72, 112); ctx.quadraticCurveTo(82, 114, 82, 130); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = L.stone;
+    ctx.beginPath(); ctx.moveTo(18, 130); ctx.quadraticCurveTo(22, 116, 34, 115); ctx.quadraticCurveTo(44, 112, 52, 118); ctx.quadraticCurveTo(64, 118, 68, 130); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(40,80,60,.5)';
+    ctx.beginPath(); ctx.ellipse(30, 117, 6, 2.6, -0.2, 0, TAU); ctx.fill();
+    // 塔身（上窄下宽）
+    const tower = () => {
+      ctx.beginPath();
+      ctx.moveTo(mx - 14, 108); ctx.lineTo(mx - 8.6, 42); ctx.lineTo(mx + 8.6, 42); ctx.lineTo(mx + 14, 108); ctx.closePath();
+    };
+    ctx.save(); tower(); ctx.clip();
+    ctx.fillStyle = '#fffaf0'; ctx.fillRect(mx - 16, 36, 32, 76);
+    ctx.fillStyle = '#ff5d52';
+    for (const [y0, y1] of [[44, 56], [68, 80], [92, 104]]) ctx.fillRect(mx - 16, y0, 32, y1 - y0);
+    // 侧面阴影
+    ctx.fillStyle = 'rgba(90,60,40,.14)'; ctx.fillRect(mx + 3, 36, 12, 76);
+    ctx.restore();
+    // 塔门 + 小窗
+    ctx.fillStyle = '#2f6f7a';
+    ctx.beginPath(); ctx.moveTo(mx - 4, 108); ctx.lineTo(mx - 4, 99); ctx.arc(mx, 99, 4, Math.PI, 0); ctx.lineTo(mx + 4, 108); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(60,90,100,.8)'; ctx.fillRect(mx - 2.2, 72, 4.4, 6); ctx.fillRect(mx - 1.8, 50, 3.6, 5);
+    // 观景台 + 栏杆
+    ctx.fillStyle = '#2f6f7a'; roundRectPath(mx - 13, 38, 26, 5, 2); ctx.fill();
+    ctx.strokeStyle = '#2f6f7a'; ctx.lineWidth = 1.3;
+    for (let x = mx - 11; x <= mx + 11; x += 4) { ctx.beginPath(); ctx.moveTo(x, 38); ctx.lineTo(x, 33.4); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(mx - 12, 33.4); ctx.lineTo(mx + 12, 33.4); ctx.stroke();
+    // 灯室（暖黄发光）
+    const glow = ctx.createRadialGradient(mx, 26, 2, mx, 26, 30);
+    glow.addColorStop(0, 'rgba(255,240,170,.55)'); glow.addColorStop(1, 'rgba(255,240,170,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(mx, 26, 30, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff0a8'; ctx.fillRect(mx - 7, 22, 14, 12);
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(mx - 5, 23.4, 4, 9);
+    ctx.strokeStyle = '#2f6f7a'; ctx.lineWidth = 1.3;
+    ctx.strokeRect(mx - 7, 22, 14, 12);
+    ctx.beginPath(); ctx.moveTo(mx - 2.4, 22); ctx.lineTo(mx - 2.4, 34); ctx.moveTo(mx + 2.4, 22); ctx.lineTo(mx + 2.4, 34); ctx.stroke();
+    // 红顶 + 尖顶
+    ctx.fillStyle = '#ff5d52';
+    ctx.beginPath(); ctx.moveTo(mx - 9.6, 22); ctx.quadraticCurveTo(mx - 8, 13, mx, 11); ctx.quadraticCurveTo(mx + 8, 13, mx + 9.6, 22); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fffaf0'; ctx.fillRect(mx - 1.4, 4, 2.8, 8);
+    ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.arc(mx, 4, 2.4, 0, TAU); ctx.fill();
+    // 柔和光束
+    ctx.fillStyle = 'rgba(255,240,170,.20)';
+    ctx.beginPath(); ctx.moveTo(mx - 7, 26); ctx.lineTo(mx - 30, 18); ctx.lineTo(mx - 30, 34); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(mx + 7, 26); ctx.lineTo(mx + 30, 18); ctx.lineTo(mx + 30, 34); ctx.closePath(); ctx.fill();
+  });
+}
+
+/* 3) 摩天轮：彩色座舱缓缓转动 */
+function drawNaFerris(cx, by, L) {
+  const w = 156, h = 142, s = 1.0;
+  naFrame(cx, by, w, h, s, () => {
+    const mx = w / 2, hy = 54, R = 46;
+    // 支架
+    ctx.strokeStyle = L.body; ctx.lineWidth = 5.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(mx - 32, 128); ctx.lineTo(mx, hy + 4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(mx + 32, 128); ctx.lineTo(mx, hy + 4); ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,90,60,.25)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(mx - 18, 94); ctx.lineTo(mx + 16, 90); ctx.stroke();
+    // 站台
+    ctx.fillStyle = L.wood; roundRectPath(mx - 44, 122, 88, 10, 3); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(mx - 42, 122, 84, 2);
+    ctx.fillStyle = L.roof; roundRectPath(mx - 16, 112, 32, 12, 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(mx - 10, 116, 20, 5);
+    // 轮缘
+    ctx.strokeStyle = L.teal; ctx.lineWidth = 4.6;
+    ctx.beginPath(); ctx.arc(mx, hy, R, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(mx, hy, R - 4.4, 0, TAU); ctx.stroke();
+    // 辐条 + 座舱
+    const rot = time * 0.32;
+    const cols = ['#ff7a59', '#ffd34d', '#3fc7d4', '#ff9fb0', '#7ad06a', '#ffb84d'];
+    for (let i = 0; i < 12; i++) {
+      const a = rot + (i * TAU) / 12;
+      const x1 = mx + Math.cos(a) * R, y1 = hy + Math.sin(a) * R;
+      ctx.strokeStyle = 'rgba(255,255,255,.82)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(mx, hy); ctx.lineTo(x1, y1); ctx.stroke();
+      if (i % 6 === 0) continue;
+      const bx = mx + Math.cos(a) * R, by2 = hy + Math.sin(a) * R + 5.4;
+      ctx.fillStyle = cols[(i + (i / 6 | 0)) % cols.length];
+      roundRectPath(bx - 5.4, by2 - 4.6, 10.8, 9.2, 3); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.62)'; roundRectPath(bx - 3.4, by2 - 2.8, 6.8, 3.4, 1.4); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(bx - 0.8, by2 - 4.6, 1.6, 2);
+    }
+    // 轮毂
+    ctx.fillStyle = L.gold; ctx.beginPath(); ctx.arc(mx, hy, 7, 0, TAU); ctx.fill();
+    ctx.fillStyle = L.accent; ctx.beginPath(); ctx.arc(mx, hy, 3.4, 0, TAU); ctx.fill();
+    // 顶饰小旗
+    ctx.strokeStyle = L.body; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(mx, hy - 8); ctx.lineTo(mx, hy - R - 10); ctx.stroke();
+    ctx.fillStyle = L.accent; ctx.beginPath(); ctx.moveTo(mx, hy - R - 10); ctx.lineTo(mx + 11, hy - R - 6.4); ctx.lineTo(mx, hy - R - 2.6); ctx.closePath(); ctx.fill();
+  });
+}
+
+/* 4) 海滨度假酒店：退台白色楼层 + 蓝玻璃阳台 + 屋顶椰树 + 滑梯 */
+function drawNaHotel(cx, by, L) {
+  const w = 182, h = 108, s = 1.0;
+  naFrame(cx, by, w, h, s, () => {
+    const mx = w / 2;
+    // 退台楼层（自下而上收窄）
+    const floors = [[4, 150, 98], [16, 134, 82], [28, 118, 66], [40, 100, 50]];
+    for (let i = 0; i < floors.length; i++) {
+      const [dx, fw, yTop] = floors[i];
+      const fh = 16;
+      ctx.fillStyle = i % 2 ? '#fff1e0' : '#fffaf0';
+      roundRectPath(dx, yTop, fw, fh, 5); ctx.fill();
+      // 蓝玻璃阳台带
+      ctx.fillStyle = 'rgba(64,190,212,.85)';
+      roundRectPath(dx + 5, yTop + 4.6, fw - 10, 8.4, 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.45)';
+      ctx.fillRect(dx + 8, yTop + 5.4, fw - 16, 1.6);
+      // 阳台栏杆竖线
+      ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1;
+      for (let x = dx + 12; x < dx + fw - 8; x += 10) { ctx.beginPath(); ctx.moveTo(x, yTop + 4.6); ctx.lineTo(x, yTop + 13); ctx.stroke(); }
+      // 遮阳小伞点缀
+      if (i === 0) {
+        ctx.fillStyle = '#ff7a59'; ctx.beginPath(); ctx.arc(dx + fw - 20, yTop + 2.4, 4.2, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = '#fffaf0'; ctx.fillRect(dx + fw - 20.6, yTop + 2.4, 1.2, 6);
+      }
+      // 楼层底边
+      ctx.fillStyle = 'rgba(150,110,70,.18)'; ctx.fillRect(dx + 4, yTop + fh - 1.4, fw - 8, 1.4);
+    }
+    // 屋顶花园：两棵小椰树 + 躺椅
+    ctx.fillStyle = '#8fd9a8'; roundRectPath(mx - 44, 45.6, 88, 5, 2); ctx.fill();
+    drawNaPalm(mx - 28, 47, 0.34, 0.2, -0.12);
+    drawNaPalm(mx + 22, 47, 0.4, 0.6, 0.14);
+    ctx.fillStyle = '#ffd34d'; roundRectPath(mx - 10, 42.6, 14, 3.4, 1.4); ctx.fill();
+    // 入口雨棚
+    ctx.fillStyle = '#ff7a59';
+    ctx.beginPath(); ctx.moveTo(mx - 26, 88); ctx.quadraticCurveTo(mx, 80, mx + 26, 88); ctx.lineTo(mx + 22, 92); ctx.quadraticCurveTo(mx, 85.6, mx - 22, 92); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    ctx.beginPath(); ctx.moveTo(mx - 20, 88); ctx.quadraticCurveTo(mx, 82, mx + 20, 88); ctx.lineTo(mx + 18, 89.4); ctx.quadraticCurveTo(mx, 84, mx - 18, 89.4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2fa3b8'; ctx.fillRect(mx - 12, 92, 24, 12);
+    ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(mx - 1.2, 92, 2.4, 12); ctx.fillRect(mx - 12, 96, 24, 1.4);
+    // 右侧旋转滑梯（黄管蓝水）
+    ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(mx + 48, 64); ctx.quadraticCurveTo(mx + 78, 74, mx + 68, 90); ctx.quadraticCurveTo(mx + 62, 100, mx + 78, 104); ctx.stroke();
+    ctx.strokeStyle = '#3fc7d4'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(mx + 48, 64); ctx.quadraticCurveTo(mx + 78, 74, mx + 68, 90); ctx.quadraticCurveTo(mx + 62, 100, mx + 78, 104); ctx.stroke();
+    // 滑梯落水池
+    ctx.fillStyle = '#5fd9dc'; roundRectPath(mx + 62, 101, 34, 6.4, 3); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.65)'; ctx.fillRect(mx + 66, 102.2, 10, 1.4);
+    // 左侧小旗
+    ctx.strokeStyle = L.wood; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(mx - 58, 98); ctx.lineTo(mx - 58, 70); ctx.stroke();
+    ctx.fillStyle = '#3fc7d4'; ctx.beginPath(); ctx.moveTo(mx - 58, 70); ctx.lineTo(mx - 44, 74); ctx.lineTo(mx - 58, 78); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.moveTo(mx - 58, 78); ctx.lineTo(mx - 46, 81); ctx.lineTo(mx - 58, 85); ctx.closePath(); ctx.fill();
+  });
+}
+
+/* 5) 帆船码头：木栈桥 + 大帆船 + 小帆船 */
+function drawNaMarina(cx, by, L) {
+  const w = 164, h = 136, s = 1.0;
+  naFrame(cx, by, w, h, s, () => {
+    // 栈桥木桩
+    ctx.fillStyle = '#a87a4c';
+    for (const px of [12, 42, 76, 110, 146]) ctx.fillRect(px, 106, 5, 30);
+    ctx.fillStyle = 'rgba(70,44,24,.25)';
+    for (const px of [12, 42, 76, 110, 146]) ctx.fillRect(px + 3, 106, 2, 30);
+    // 桥面木板
+    ctx.fillStyle = L.wood; roundRectPath(4, 98, 156, 9, 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(6, 98, 152, 2);
+    ctx.strokeStyle = 'rgba(90,58,30,.3)'; ctx.lineWidth = 1;
+    for (let x = 12; x < 158; x += 9) { ctx.beginPath(); ctx.moveTo(x, 100); ctx.lineTo(x, 107); ctx.stroke(); }
+    // 栏杆
+    ctx.strokeStyle = '#c98d55'; ctx.lineWidth = 2;
+    for (let x = 8; x <= 156; x += 14) { ctx.beginPath(); ctx.moveTo(x, 98); ctx.lineTo(x, 91); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(6, 91.4); ctx.lineTo(158, 91.4); ctx.stroke();
+    // 大帆船（停靠左侧）
+    ctx.fillStyle = L.body;
+    ctx.beginPath(); ctx.moveTo(14, 90); ctx.lineTo(102, 90); ctx.lineTo(92, 101); ctx.lineTo(24, 101); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ff7a59'; ctx.fillRect(14, 93.4, 86, 3);
+    ctx.fillStyle = 'rgba(70,44,24,.22)'; ctx.fillRect(24, 98.4, 68, 2.6);
+    ctx.fillStyle = L.low; roundRectPath(34, 82, 22, 8, 2); ctx.fill();
+    ctx.fillStyle = 'rgba(60,180,200,.8)'; ctx.fillRect(37, 84, 16, 4);
+    // 桅杆
+    ctx.strokeStyle = '#8a6a48'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(58, 90); ctx.lineTo(58, 6); ctx.stroke();
+    // 主帆（白 + 珊瑚斜条）
+    ctx.fillStyle = '#fffdf4';
+    ctx.beginPath(); ctx.moveTo(61, 10); ctx.quadraticCurveTo(102, 40, 96, 84); ctx.lineTo(61, 84); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,122,89,.9)';
+    ctx.beginPath(); ctx.moveTo(61, 10); ctx.quadraticCurveTo(82, 26, 92, 44); ctx.lineTo(61, 56); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(63,199,212,.85)';
+    ctx.beginPath(); ctx.moveTo(61, 66); ctx.lineTo(95, 62); ctx.lineTo(95.6, 70); ctx.lineTo(61, 72); ctx.closePath(); ctx.fill();
+    // 前帆（淡黄）
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath(); ctx.moveTo(55, 22); ctx.lineTo(20, 84); ctx.lineTo(55, 84); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    ctx.beginPath(); ctx.moveTo(55, 22); ctx.lineTo(35, 56); ctx.lineTo(55, 52); ctx.closePath(); ctx.fill();
+    // 桅顶小旗
+    ctx.fillStyle = '#ff7a59';
+    ctx.beginPath(); ctx.moveTo(58, 6); ctx.lineTo(72, 10); ctx.lineTo(58, 14); ctx.closePath(); ctx.fill();
+    // 小帆船（右侧）
+    ctx.fillStyle = '#fffaf0';
+    ctx.beginPath(); ctx.moveTo(104, 92); ctx.lineTo(144, 92); ctx.lineTo(138, 99); ctx.lineTo(110, 99); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3fc7d4'; ctx.fillRect(104, 94.4, 40, 2.4);
+    ctx.strokeStyle = '#8a6a48'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(122, 92); ctx.lineTo(122, 46); ctx.stroke();
+    ctx.fillStyle = '#5fd9dc';
+    ctx.beginPath(); ctx.moveTo(124, 49); ctx.lineTo(142, 88); ctx.lineTo(124, 88); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fffdf4';
+    ctx.beginPath(); ctx.moveTo(120, 56); ctx.lineTo(106, 88); ctx.lineTo(120, 88); ctx.closePath(); ctx.fill();
+    // 海鸥两只
+    ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    for (const [gx, gy] of [[26, 26], [136, 30]]) {
+      ctx.beginPath(); ctx.moveTo(gx - 6, gy - 1.5); ctx.quadraticCurveTo(gx - 2.4, gy - 4, gx, gy); ctx.quadraticCurveTo(gx + 2.4, gy - 4, gx + 6, gy - 1.5); ctx.stroke();
+    }
+  });
+}
+
+/* ---------- 滨海背景总装 ---------- */
+function drawCoastBackdrop() {
+  drawNaIslands();
+  drawNaSea();
+  drawNaSeaProps();
+  drawNaBeach();
+  drawLandmarks(scroll.far, GROUND + 2);
+  drawNaNearRow(GROUND + 4);
+  // 海岸暖光薄雾
+  const VX0 = viewWorldLeft() - 60, VX1 = viewWorldRight() + 60;
+  const mg = ctx.createLinearGradient(0, NA_SHORE - 26, 0, GROUND + 6);
+  mg.addColorStop(0, 'rgba(255,246,220,0)'); mg.addColorStop(1, 'rgba(255,246,220,.12)');
+  ctx.fillStyle = mg; ctx.fillRect(VX0, NA_SHORE - 26, VX1 - VX0, GROUND + 6 - (NA_SHORE - 26));
+}
+
+
+/* ============================================================
+   敦煌 · 大漠丝路（暖橘沙丘 / 月牙泉 / 莫高窟 / 烽燧 / 驼队 / 热气球）
+   —— 五座地标等距 600，lmSpan 3000，锁定远景层 scroll.far
+============================================================ */
+/* ============================================================
+   敦煌 · 大漠丝路（暖橘沙丘 / 月牙泉 / 莫高窟 / 烽燧 / 驼队 / 热气球）
+   —— 五座地标等距 600，lmSpan 3000，锁定远景层 scroll.far
+============================================================ */
+const DH_PAL = {
+  duneFar: '#e5b378', duneMid: '#d6975c', duneNear: '#c47f48',
+  duneShadow: '#ad693a', duneHi: '#f7d9a2',
+  wall: '#e9c79a', wallLow: '#cfa06d', wallDark: '#a67445',
+  roof: '#9c4829', wood: '#7e4c2b',
+  water: '#3a9a9c', waterHi: '#8fdcd5',
+  poplar: '#c8913a', poplarHi: '#e8b955',
+  cloth: ['#c8452a', '#e6a23c', '#3a9a9c', '#8c4a6b']
+};
+const DH_HZ = GROUND - 158;    // 远沙丘基线
+const DH_SAND = GROUND - 58;   // 近沙坡交界
+
+function makeDhRow(seed, span, minW, maxW, minH, maxH) {
+  const r = mulberry(seed); const arr = []; let x = 0, k = 0;
+  while (x < span - maxW - 8) {
+    const roll = r();
+    const w = minW + r() * (maxW - minW), h = minH + r() * (maxH - minH);
+    const kind = roll < 0.22 ? 'poplar' : (roll < 0.34 ? 'gap' : 'house');
+    arr.push({ x, w, h, o: r(), k: k++, kind, banner: r() < 0.32 });
+    x += w + 3 + r() * 9;
+  }
+  return { arr, span: x + 10 };
+}
+const DH_NEAR = makeDhRow(8153, 900, 46, 74, 36, 56);
+const DH_DUST = (() => {
+  const r = mulberry(4491); const arr = [];
+  for (let i = 0; i < 42; i++) arr.push({ x: r() * 620, y: 40 + r() * (GROUND - 110), w: 8 + r() * 22, sp: 0.45 + r() * 1.4, ph: r() * 8, a: 0.12 + r() * 0.24 });
+  return arr;
+})();
+
+/* ---------- 三层鸣沙山沙丘 ---------- */
+function drawDhDunes() {
+  const VX0 = viewWorldLeft() - 80, VX1 = viewWorldRight() + 80;
+  const sh = scroll.far;
+  const layers = [
+    { col: DH_PAL.duneFar, hi: 'rgba(255,232,182,.55)', amp: 46, base: DH_HZ + 34, seed: 1.4, sp: 0.35, w: 0.0085 },
+    { col: DH_PAL.duneMid, hi: 'rgba(255,220,160,.45)', amp: 38, base: DH_HZ + 76, seed: 5.1, sp: 0.58, w: 0.0115 },
+    { col: DH_PAL.duneNear, hi: 'rgba(255,214,150,.42)', amp: 26, base: DH_SAND + 18, seed: 9.3, sp: 0.85, w: 0.015 }
+  ];
+  for (let li = 0; li < layers.length; li++) {
+    const L = layers[li], off = sh * L.sp;
+    const yAt = (sx) => {
+      const x = sx + off;
+      const h = 0.62 * Math.sin(x * L.w + L.seed) + 0.28 * Math.sin(x * L.w * 2.1 + L.seed * 1.7) + 0.1 * Math.sin(x * L.w * 4.3 + L.seed * 3.1);
+      return L.base - L.amp * (0.35 + 0.65 * h);
+    };
+    ctx.beginPath();
+    ctx.moveTo(VX0 - 20, GROUND + 8);
+    for (let sx = VX0 - 20; sx <= VX1 + 20; sx += 8) ctx.lineTo(sx, yAt(sx));
+    ctx.lineTo(VX1 + 20, GROUND + 8);
+    ctx.closePath();
+    ctx.fillStyle = L.col; ctx.fill();
+    // 沙脊亮线
+    ctx.strokeStyle = L.hi; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let sx = VX0 - 20; sx <= VX1 + 20; sx += 8) { if (sx === VX0 - 20) ctx.moveTo(sx, yAt(sx)); else ctx.lineTo(sx, yAt(sx)); }
+    ctx.stroke();
+    // 沙丘阳面/背阴分界
+    if (li >= 1) {
+      ctx.fillStyle = 'rgba(130,72,32,.10)';
+      ctx.beginPath();
+      ctx.moveTo(VX0 - 20, yAt(VX0 - 20));
+      for (let sx = VX0 - 20; sx <= VX1 + 20; sx += 10) {
+        const slope = (yAt(sx + 8) - yAt(sx - 8)) / 16;
+        ctx.lineTo(sx, yAt(sx) + (slope < 0 ? 12 : 0));
+      }
+      ctx.lineTo(VX1 + 20, yAt(VX1 + 20));
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  // 近沙纹
+  ctx.strokeStyle = 'rgba(140,78,36,.18)'; ctx.lineWidth = 1.2;
+  const step = 118, off = mod(sh * 0.9, step);
+  for (let x = VX0 - off; x < VX1 + step; x += step) {
+    const y = DH_SAND + 4 + (Math.sin(x * 0.03) + 1) * 7;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 26, y - 5, x + 52, y); ctx.stroke();
+  }
+}
+
+/* ---------- 远处残垣与汉长城剪影 ---------- */
+function drawDhRuins() {
+  const VX0 = viewWorldLeft() - 80, VX1 = viewWorldRight() + 80;
+  const step = 340, off = mod(scroll.far * 0.5, step);
+  for (let x = VX0 - off; x < VX1 + step; x += step) {
+    const y = DH_HZ + 12;
+    ctx.fillStyle = 'rgba(168,110,62,.52)';
+    ctx.beginPath();
+    ctx.moveTo(x, y + 22); ctx.lineTo(x, y - 6); ctx.lineTo(x + 14, y - 9); ctx.lineTo(x + 18, y - 2);
+    ctx.lineTo(x + 42, y - 2); ctx.lineTo(x + 46, y - 12); ctx.lineTo(x + 62, y - 10);
+    ctx.lineTo(x + 66, y + 22); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,224,172,.32)'; ctx.fillRect(x + 2, y - 6, 12, 2);
+  }
+}
+
+/* ---------- 飞沙粒子（随天气增强） ---------- */
+function drawDhDust() {
+  const boost = 1 + (weather.fog || 0) * 1.0 + (weather.wind || 0) * 2.0 + (weather.lamp || 0) * 0.7;
+  const wind = 55 + (weather.wind || 0) * 60;
+  for (const d of DH_DUST) {
+    const x = mod(d.x - time * wind * d.sp - scroll.road * 0.18, 620) - 90;
+    const y = d.y + Math.sin(time * 1.6 + d.ph) * 8;
+    ctx.fillStyle = `rgba(255,232,180,${Math.min(0.6, d.a * boost).toFixed(3)})`;
+    roundRectPath(x, y, d.w * Math.min(1.8, boost), 1.4, 0.7); ctx.fill();
+  }
+}
+
+/* ---------- 胡杨树 ---------- */
+function drawDhPoplar(x, baseY, s, o) {
+  const leaf = o < 0.5 ? DH_PAL.poplar : DH_PAL.poplarHi;
+  ctx.strokeStyle = DH_PAL.wood; ctx.lineWidth = 3.2 * s; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, baseY); ctx.quadraticCurveTo(x + 2 * s, baseY - 22 * s, x - 2 * s, baseY - 42 * s); ctx.stroke();
+  ctx.lineWidth = 1.6 * s;
+  ctx.beginPath(); ctx.moveTo(x, baseY - 24 * s); ctx.lineTo(x - 12 * s, baseY - 36 * s); ctx.moveTo(x, baseY - 28 * s); ctx.lineTo(x + 11 * s, baseY - 40 * s); ctx.stroke();
+  for (const [dx, dy, rx, ry] of [[-11, -44, 13, 9], [9, -46, 12, 8], [0, -54, 16, 11], [-3, -38, 10, 7]]) {
+    ctx.fillStyle = leaf; ctx.beginPath(); ctx.ellipse(x + dx * s, baseY + dy * s, rx * s, ry * s, 0, 0, TAU); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,232,160,.35)';
+  ctx.beginPath(); ctx.ellipse(x - 4 * s, baseY - 57 * s, 7 * s, 4 * s, 0, 0, TAU); ctx.fill();
+}
+
+/* ---------- 近景土坯街铺 + 胡杨 + 丝路旗幡 ---------- */
+function drawDhHouse(x, baseY, w, h, o, k, banner) {
+  const wall = k % 2 ? DH_PAL.wall : DH_PAL.wallLow;
+  ctx.fillStyle = wall; roundRectPath(x, baseY - h, w, h, 3); ctx.fill();
+  ctx.fillStyle = 'rgba(120,68,30,.16)'; ctx.fillRect(x + w * 0.72, baseY - h, w * 0.28, h);
+  ctx.strokeStyle = 'rgba(110,62,28,.3)'; ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, baseY - h + 0.5, w - 1, h - 1);
+  // 女儿墙垛口
+  ctx.fillStyle = DH_PAL.wallDark;
+  for (let px = x + 2; px < x + w - 4; px += 10) ctx.fillRect(px, baseY - h - 4, 5, 4);
+  // 门洞（拱形）
+  const dw = Math.min(16, w * 0.28), dx = x + w * 0.16;
+  ctx.fillStyle = '#6b3f24';
+  ctx.beginPath(); ctx.moveTo(dx, baseY); ctx.lineTo(dx, baseY - 18); ctx.arc(dx + dw / 2, baseY - 18, dw / 2, Math.PI, 0); ctx.lineTo(dx + dw, baseY); ctx.closePath(); ctx.fill();
+  // 小窗
+  ctx.fillStyle = 'rgba(110,60,30,.65)';
+  ctx.fillRect(x + w * 0.58, baseY - h * 0.62, 8, 8); ctx.fillRect(x + w * 0.78, baseY - h * 0.62, 8, 8);
+  ctx.fillStyle = 'rgba(255,232,178,.5)'; ctx.fillRect(x + w * 0.58, baseY - h * 0.62, 8, 2);
+  // 遮阳布棚
+  if (o > 0.42) {
+    ctx.fillStyle = DH_PAL.cloth[(k + 1) % DH_PAL.cloth.length];
+    ctx.beginPath(); ctx.moveTo(x + w * 0.54, baseY - h * 0.74); ctx.lineTo(x + w - 2, baseY - h * 0.74);
+    ctx.lineTo(x + w - 4, baseY - h * 0.54); ctx.lineTo(x + w * 0.56, baseY - h * 0.54); ctx.closePath(); ctx.fill();
+  }
+  // 旗幡
+  if (banner) {
+    const bx = x + w - 5;
+    ctx.strokeStyle = DH_PAL.wood; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(bx, baseY - h - 4); ctx.lineTo(bx, baseY - h - 34); ctx.stroke();
+    ctx.fillStyle = DH_PAL.cloth[k % DH_PAL.cloth.length];
+    ctx.beginPath(); ctx.moveTo(bx, baseY - h - 33); ctx.lineTo(bx + 11, baseY - h - 30); ctx.lineTo(bx + 8, baseY - h - 18); ctx.lineTo(bx, baseY - h - 20); ctx.closePath(); ctx.fill();
+  }
+}
+function drawDhNearRow(baseY) {
+  const VX0 = viewWorldLeft() - 80, VX1 = viewWorldRight() + 80;
+  const step = DH_NEAR.span, off = mod(scroll.near, step);
+  for (let x = VX0 - off - step; x < VX1 + step; x += step) {
+    for (const b of DH_NEAR.arr) {
+      const sx = x + b.x;
+      if (sx + b.w < VX0 - 10 || sx > VX1 + 10) continue;
+      if (b.kind === 'gap') continue;
+      if (b.kind === 'poplar') drawDhPoplar(sx + b.w * 0.5, baseY, 0.72 + b.o * 0.28, b.o);
+      else drawDhHouse(sx, baseY, b.w, b.h, b.o, b.k, b.banner);
+    }
+  }
+}
+
+/* ---------- 路面沙纹与驼印 ---------- */
+function drawDhRoadSand() {
+  const step = 128, off = mod(scroll.road, step);
+  for (let x = -off; x < W + step; x += step) {
+    ctx.fillStyle = 'rgba(255,236,190,.14)';
+    ctx.beginPath(); ctx.ellipse(x + 36, GROUND + 48, 22, 5, -0.08, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(110,64,30,.12)';
+    ctx.beginPath(); ctx.ellipse(x + 96, GROUND + 94, 11, 4, 0.1, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x + 112, GROUND + 100, 11, 4, 0.1, 0, TAU); ctx.fill();
+  }
+}
+
+/* ---------- 大漠背景总装 ---------- */
+function drawDesertBackdrop() {
+  drawDhDunes();
+  drawDhRuins();
+  drawLandmarks(scroll.far, GROUND + 2);
+  drawDhNearRow(GROUND + 4);
+  drawDhDust();
+  // 地平线暖光薄雾
+  const VX0 = viewWorldLeft() - 60, VX1 = viewWorldRight() + 60;
+  const mg = ctx.createLinearGradient(0, DH_SAND - 20, 0, GROUND + 6);
+  mg.addColorStop(0, 'rgba(255,236,190,0)'); mg.addColorStop(1, 'rgba(255,228,176,.14)');
+  ctx.fillStyle = mg; ctx.fillRect(VX0, DH_SAND - 20, VX1 - VX0, GROUND + 6 - (DH_SAND - 20));
+}
+
+/* ---------- 敦煌地标（沿用 gzFrame / naFrame 的锚定方式） ---------- */
+function dhFrame(cx, by, w, h, s, fn) {
+  ctx.save();
+  ctx.translate(cx - (w * s) / 2, by - h * s);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  fn(1 / s);
+  ctx.restore();
+}
+
+/* 1) 莫高窟九层楼：崖壁洞窟 + 九层飞檐木楼 */
+function drawDhMogao(cx, by, L) {
+  const w = 210, h = 160, s = 1.1;
+  dhFrame(cx, by, w, h, s, () => {
+    // 崖壁
+    ctx.fillStyle = L.stoneLow;
+    ctx.beginPath(); ctx.moveTo(6, 160); ctx.lineTo(6, 84); ctx.quadraticCurveTo(32, 66, 64, 74);
+    ctx.lineTo(92, 62); ctx.lineTo(126, 62); ctx.lineTo(156, 72); ctx.quadraticCurveTo(188, 66, 204, 84);
+    ctx.lineTo(204, 160); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = L.stone;
+    ctx.beginPath(); ctx.moveTo(10, 160); ctx.lineTo(10, 92); ctx.quadraticCurveTo(40, 76, 74, 82);
+    ctx.lineTo(136, 82); ctx.quadraticCurveTo(176, 76, 200, 92); ctx.lineTo(200, 160); ctx.closePath(); ctx.fill();
+    // 崖壁岩层线
+    ctx.strokeStyle = 'rgba(120,70,35,.22)'; ctx.lineWidth = 1.2;
+    for (const y of [104, 124, 142]) { ctx.beginPath(); ctx.moveTo(14, y); ctx.lineTo(196, y); ctx.stroke(); }
+    // 洞窟拱门
+    for (const gx of [24, 46, 164, 186]) {
+      ctx.fillStyle = '#6b4026';
+      ctx.beginPath(); ctx.moveTo(gx, 152); ctx.lineTo(gx, 124); ctx.arc(gx + 8, 124, 8, Math.PI, 0); ctx.lineTo(gx + 16, 152); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,220,160,.35)'; ctx.fillRect(gx + 3, 128, 10, 3);
+    }
+    // 九层楼主体
+    const mx = 105;
+    ctx.fillStyle = L.red;
+    ctx.beginPath(); ctx.moveTo(mx - 32, 160); ctx.lineTo(mx - 27, 48); ctx.lineTo(mx + 27, 48); ctx.lineTo(mx + 32, 160); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(60,25,12,.18)'; ctx.fillRect(mx + 12, 48, 20, 112);
+    // 层层飞檐
+    for (let i = 0; i < 9; i++) {
+      const y = 56 + i * 11, hw = 22 + i * 1.4;
+      ctx.fillStyle = i % 2 ? L.roof : L.wood;
+      ctx.beginPath(); ctx.moveTo(mx - hw - 5, y); ctx.quadraticCurveTo(mx - hw, y - 2, mx - hw + 3, y - 5);
+      ctx.lineTo(mx + hw - 3, y - 5); ctx.quadraticCurveTo(mx + hw, y - 2, mx + hw + 5, y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = L.gold; ctx.fillRect(mx - hw + 6, y - 3, 2, 3); ctx.fillRect(mx + hw - 8, y - 3, 2, 3);
+      ctx.fillStyle = 'rgba(255,228,170,.65)'; ctx.fillRect(mx - 5, y + 2, 10, 4);
+    }
+    // 攒尖顶
+    ctx.fillStyle = L.roof;
+    ctx.beginPath(); ctx.moveTo(mx, 12); ctx.lineTo(mx - 30, 48); ctx.lineTo(mx + 30, 48); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = L.gold; ctx.beginPath(); ctx.arc(mx, 10, 3.4, 0, TAU); ctx.fill();
+    ctx.strokeStyle = L.gold; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(mx, 12); ctx.lineTo(mx, 3); ctx.stroke();
+  });
+}
+
+/* 2) 月牙泉：沙环碧水 + 古亭 + 芦苇 */
+function drawDhCrescent(cx, by, L) {
+  const w = 200, h = 148, s = 1.25;
+  dhFrame(cx, by, w, h, s, () => {
+    // 环抱沙丘（高耸沙环，把月牙泉托到近景街铺之上）
+    ctx.fillStyle = L.stoneLow;
+    ctx.beginPath(); ctx.moveTo(4, 148); ctx.quadraticCurveTo(16, 64, 62, 52); ctx.quadraticCurveTo(104, 42, 142, 56);
+    ctx.quadraticCurveTo(186, 68, 196, 148); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = L.stone;
+    ctx.beginPath(); ctx.moveTo(12, 148); ctx.quadraticCurveTo(24, 78, 64, 66); ctx.quadraticCurveTo(104, 56, 138, 68);
+    ctx.quadraticCurveTo(176, 80, 188, 148); ctx.closePath(); ctx.fill();
+    // 月牙形泉水
+    ctx.fillStyle = L.water;
+    ctx.beginPath(); ctx.moveTo(38, 104); ctx.quadraticCurveTo(96, 64, 162, 92); ctx.quadraticCurveTo(116, 112, 38, 104); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = L.waterHi; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(50, 100); ctx.quadraticCurveTo(100, 76, 152, 92); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.45)';
+    for (const [x, y, len] of [[72, 96, 18], [102, 88, 22], [128, 92, 14]]) roundRectPath(x, y, len, 1.6, 0.8), ctx.fill();
+    // 岸边古亭
+    const px = 72, py = 84;
+    ctx.fillStyle = L.wood; ctx.fillRect(px - 12, py - 24, 3, 24); ctx.fillRect(px + 9, py - 24, 3, 24);
+    ctx.fillStyle = L.roof;
+    ctx.beginPath(); ctx.moveTo(px, py - 46); ctx.lineTo(px - 24, py - 22); ctx.lineTo(px + 24, py - 22); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(px, py - 35); ctx.lineTo(px - 19, py - 18); ctx.lineTo(px + 19, py - 18); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = L.gold; ctx.beginPath(); ctx.arc(px, py - 47, 2.6, 0, TAU); ctx.fill();
+    // 芦苇
+    ctx.strokeStyle = L.poplar; ctx.lineWidth = 1.5;
+    for (const rx of [32, 38, 170, 176, 182]) {
+      ctx.beginPath(); ctx.moveTo(rx, 110); ctx.quadraticCurveTo(rx + 3, 96, rx + 6, 86); ctx.stroke();
+      ctx.fillStyle = L.poplarHi; ctx.beginPath(); ctx.ellipse(rx + 6, 85, 2, 4, 0.2, 0, TAU); ctx.fill();
+    }
+  });
+}
+
+/* 3) 阳关烽燧：夯土烽台 + 汉长城残垣 + 烽烟 */
+function drawDhBeacon(cx, by, L) {
+  const w = 190, h = 150, s = 1.22;
+  dhFrame(cx, by, w, h, s, () => {
+    // 夯土基座
+    ctx.fillStyle = L.stoneLow;
+    ctx.beginPath(); ctx.moveTo(8, 150); ctx.lineTo(28, 118); ctx.lineTo(162, 118); ctx.lineTo(182, 150); ctx.closePath(); ctx.fill();
+    // 汉长城残垣
+    ctx.fillStyle = L.stone;
+    ctx.beginPath(); ctx.moveTo(10, 150); ctx.lineTo(10, 118); ctx.lineTo(34, 118); ctx.lineTo(34, 124); ctx.lineTo(52, 124);
+    ctx.lineTo(52, 150); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(138, 150); ctx.lineTo(138, 122); ctx.lineTo(156, 122); ctx.lineTo(156, 116); ctx.lineTo(180, 116);
+    ctx.lineTo(180, 150); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,70,35,.28)'; ctx.lineWidth = 1;
+    for (const y of [130, 140]) { ctx.beginPath(); ctx.moveTo(10, y); ctx.lineTo(52, y); ctx.moveTo(138, y); ctx.lineTo(180, y); ctx.stroke(); }
+    // 烽燧方塔（上窄下宽，顶部残损）
+    ctx.fillStyle = L.body;
+    ctx.beginPath(); ctx.moveTo(66, 122); ctx.lineTo(72, 42); ctx.lineTo(80, 38); ctx.lineTo(88, 43); ctx.lineTo(98, 36);
+    ctx.lineTo(106, 42); ctx.lineTo(118, 42); ctx.lineTo(124, 122); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(90,48,20,.18)'; ctx.fillRect(106, 42, 18, 80);
+    // 夯土层理
+    ctx.strokeStyle = 'rgba(120,70,35,.25)'; ctx.lineWidth = 1;
+    for (let y = 54; y < 120; y += 9) { ctx.beginPath(); ctx.moveTo(70 + (y - 42) * 0.04, y); ctx.lineTo(120 - (y - 42) * 0.04, y); ctx.stroke(); }
+    // 箭窗
+    ctx.fillStyle = '#5a341d'; ctx.fillRect(89, 66, 12, 16); ctx.fillRect(91, 96, 8, 12);
+    // 烽烟
+    ctx.fillStyle = 'rgba(255,236,196,.48)';
+    for (const [x, y, r] of [[95, 28, 7], [102, 18, 9], [96, 8, 11]]) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+    // 旗帜
+    ctx.strokeStyle = L.wood; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(74, 42); ctx.lineTo(74, 12); ctx.stroke();
+    ctx.fillStyle = L.red;
+    ctx.beginPath(); ctx.moveTo(74, 14); ctx.lineTo(98, 18); ctx.lineTo(92, 30); ctx.lineTo(74, 27); ctx.closePath(); ctx.fill();
+  });
+}
+
+/* 4) 丝路驼队：三峰骆驼 + 牵驼商旅 + 大旗 */
+function drawDhCaravan(cx, by, L) {
+  const w = 218, h = 140, s = 1.28;
+  dhFrame(cx, by, w, h, s, () => {
+    // 高耸沙丘基座（把驼队抬出近景街铺）
+    ctx.fillStyle = L.stoneLow;
+    ctx.beginPath(); ctx.moveTo(2, 140); ctx.quadraticCurveTo(62, 44, 118, 52); ctx.quadraticCurveTo(172, 44, 216, 140); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = L.stone;
+    ctx.beginPath(); ctx.moveTo(8, 140); ctx.quadraticCurveTo(64, 50, 118, 58); ctx.quadraticCurveTo(170, 50, 210, 140); ctx.closePath(); ctx.fill();
+    const camel = (x, y, s2, col) => {
+      ctx.save(); ctx.translate(x, y); ctx.scale(s2, s2);
+      ctx.fillStyle = col;
+      // 四条腿
+      ctx.lineWidth = 4.2; ctx.strokeStyle = col; ctx.lineCap = 'round';
+      for (const [lx, ly] of [[-16, 0], [-9, 0], [10, 0], [17, 0]]) { ctx.beginPath(); ctx.moveTo(lx, -20); ctx.lineTo(lx + 1, ly); ctx.stroke(); }
+      // 身躯与双峰
+      ctx.beginPath(); ctx.moveTo(-20, -20); ctx.quadraticCurveTo(-22, -32, -10, -33);
+      ctx.quadraticCurveTo(-6, -46, 0, -34); ctx.quadraticCurveTo(6, -46, 11, -33);
+      ctx.quadraticCurveTo(22, -32, 21, -20); ctx.closePath(); ctx.fill();
+      // 颈与头
+      ctx.lineWidth = 6.5; ctx.beginPath(); ctx.moveTo(19, -26); ctx.quadraticCurveTo(29, -38, 27, -52); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(30, -53, 6, 3.6, -0.2, 0, TAU); ctx.fill();
+      // 货包
+      ctx.fillStyle = L.red; roundRectPath(-9, -39, 18, 8, 2); ctx.fill();
+      ctx.fillStyle = L.gold; ctx.fillRect(-6, -37, 4, 4); ctx.fillRect(2, -37, 4, 4);
+      ctx.restore();
+    };
+    camel(62, 58, 0.78, L.body);
+    camel(116, 56, 0.88, L.body);
+    camel(174, 60, 0.76, L.body);
+    // 牵驼人 + 丝路大旗
+    ctx.fillStyle = L.wood;
+    ctx.beginPath(); ctx.arc(34, 35, 4.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = L.red; ctx.fillRect(30.5, 40, 7, 13);
+    ctx.strokeStyle = L.wood; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(32, 53); ctx.lineTo(29, 64); ctx.moveTo(36, 53); ctx.lineTo(39, 64); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(39, 45); ctx.lineTo(50, 41); ctx.stroke();
+    ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(22, 62); ctx.lineTo(22, 6); ctx.stroke();
+    ctx.fillStyle = L.red;
+    ctx.beginPath(); ctx.moveTo(22, 8); ctx.quadraticCurveTo(42, 12, 50, 20); ctx.lineTo(22, 26); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = L.gold; ctx.beginPath(); ctx.arc(22, 4, 2.5, 0, TAU); ctx.fill();
+  });
+}
+
+/* 5) 热气球与胡杨：丝路天空热气球群 */
+function drawDhBalloon(cx, by, L) {
+  const w = 190, h = 168, s = 1.08;
+  dhFrame(cx, by, w, h, s, () => {
+    // 沙丘
+    ctx.fillStyle = L.stoneLow;
+    ctx.beginPath(); ctx.moveTo(4, 168); ctx.quadraticCurveTo(48, 132, 98, 140); ctx.quadraticCurveTo(148, 130, 186, 168); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = L.stone;
+    ctx.beginPath(); ctx.moveTo(12, 168); ctx.quadraticCurveTo(52, 140, 98, 148); ctx.quadraticCurveTo(144, 138, 178, 168); ctx.closePath(); ctx.fill();
+    const balloon = (x, y, s2, c1, c2) => {
+      ctx.save(); ctx.translate(x, y); ctx.scale(s2, s2);
+      ctx.fillStyle = c1;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.bezierCurveTo(-30, 0, -32, -40, 0, -46); ctx.bezierCurveTo(32, -40, 30, 0, 0, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = c2;
+      ctx.beginPath(); ctx.moveTo(0, -46); ctx.bezierCurveTo(11, -42, 15, -18, 9, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,236,190,.55)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(0, -46); ctx.quadraticCurveTo(-14, -24, -8, 0); ctx.moveTo(0, -46); ctx.quadraticCurveTo(14, -24, 8, 0); ctx.stroke();
+      ctx.strokeStyle = L.wood; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.moveTo(-9, -1); ctx.lineTo(-6, 12); ctx.moveTo(9, -1); ctx.lineTo(6, 12); ctx.stroke();
+      ctx.fillStyle = L.wood; roundRectPath(-8, 12, 16, 8, 2); ctx.fill();
+      ctx.fillStyle = L.gold; ctx.fillRect(-5, 14, 10, 2);
+      ctx.restore();
+    };
+    balloon(66, 84, 0.92, L.red, L.gold);
+    balloon(132, 66, 1.08, L.teal, L.gold);
+    balloon(100, 120, 0.58, L.roof, L.gold);
+  });
+}
+
 const CITIES = {
   guangzhou: {
     name: '广州', lmSpan: 4200,
@@ -1887,10 +2879,28 @@ const CITIES = {
     ground: ['#2b3150', '#1c2138', '#0f1226'], accent: '#ff5fa2',
     lm: { body: '#2b3366', bodyHi: '#3a4687', line: 'rgba(200,215,255,.35)', accent: '#ffd166', outline: 'rgba(5,8,22,.8)', roof: '#12183a', roofHi: '#1f2854', wood: '#4a3340', red: '#ff5a45', pink: '#ff4fa3', cyan: '#37e0ff', amber: '#ffc24a', violet: '#9d6bff', win: '#ffd27a', winHot: '#fff0c0', stone: '#2c3568', stoneLow: '#1f274e' },
     landmarks: [{ x: 100, draw: drawCqHongyadong }, { x: 700, draw: drawCqCableCar }, { x: 1300, draw: drawCqJiefangbei }, { x: 1900, draw: drawCqMonorail }, { x: 2500, draw: drawCqBridge }]
+  },
+  nanao: {
+    name: '南澳', lmSpan: 3000, coast: true,
+    sky: ['#2ea8e0', '#66cdf0', '#aee9f4', '#fff2cf', '#ffdca8'], sun: '#fff6c9', sunGlow: 'rgba(255,230,160,.72)',
+    far: '#8ec7c9', mid: '#fff6e6', near: '#ffe8d4', bush: '#2f9e5b',
+    bldg: { top: '#fff6e6', low: '#ffe8d4', line: 'rgba(255,255,255,.6)', win: 'rgba(70,190,205,.75)', cap: '#e2724e', outline: 'rgba(120,74,40,.35)', side: 'rgba(255,255,255,.25)' },
+    ground: ['#f3e2b8', '#8e9ba1', '#5d6b73'], accent: '#ff8a4c',
+    lm: { body: '#fffaf0', low: '#ffe9d6', line: 'rgba(255,255,255,.6)', accent: '#ff6b5e', outline: 'rgba(90,60,40,.4)', stone: '#b9b0a2', stoneLow: '#9a9082', roof: '#e2724e', roofLow: '#c95a3e', gold: '#ffd34d', red: '#ff5d52', wood: '#c98d55', teal: '#2ec4c9' },
+    landmarks: [{ x: 100, draw: drawNaBridge }, { x: 700, draw: drawNaLighthouse }, { x: 1300, draw: drawNaFerris }, { x: 1900, draw: drawNaHotel }, { x: 2500, draw: drawNaMarina }]
+  },
+  dunhuang: {
+    name: '敦煌', lmSpan: 3000, desert: true,
+    sky: ['#d97b3e', '#eda35a', '#f8c986', '#fde3b4', '#fff1cf'], sun: '#fff0b8', sunGlow: 'rgba(255,206,120,.78)',
+    far: '#e5b378', mid: '#d6975c', near: '#c47f48', bush: '#c8913a',
+    bldg: { top: '#e9c79a', low: '#cfa06d', line: 'rgba(110,62,28,.3)', win: 'rgba(110,60,30,.55)', cap: '#9c4829', outline: 'rgba(70,36,16,.52)', side: 'rgba(255,235,190,.2)' },
+    ground: ['#ecd0a0', '#c99b66', '#9e7146'], accent: '#e0602e',
+    lm: { body: '#d49a62', low: '#b97d4b', line: 'rgba(255,236,190,.5)', accent: '#e0602e', outline: 'rgba(70,38,18,.55)', stone: '#e6c18e', stoneLow: '#c49360', roof: '#9c4829', gold: '#f7c95a', red: '#c8452a', wood: '#7e4c2b', teal: '#3a9a9c', water: '#3a9a9c', waterHi: '#8fdcd5', poplar: '#c8913a', poplarHi: '#e8b955' },
+    landmarks: [{ x: 100, draw: drawDhMogao }, { x: 700, draw: drawDhCrescent }, { x: 1300, draw: drawDhBeacon }, { x: 1900, draw: drawDhCaravan }, { x: 2500, draw: drawDhBalloon }]
   }
 };
 const CITY_IDS = Object.keys(CITIES);
-const CITY_INDEX = { guangzhou: 0, chaozhou: 1, chongqing: 2 };
+const CITY_INDEX = { guangzhou: 0, chaozhou: 1, chongqing: 2, nanao: 3, dunhuang: 4 };
 if (!CITIES[store.city]) store.city = 'guangzhou';
 let cityId = store.city;
 let city = CITIES[cityId];
@@ -4739,6 +5749,8 @@ function drawPlane() {
 function drawBackdrop() {
   if (city.ancient) { drawAncientBackdrop(); return; }
   if (city.night) { drawNightBackdrop(); return; }
+  if (city.coast) { drawCoastBackdrop(); return; }
+  if (city.desert) { drawDesertBackdrop(); return; }
   const sk = skylines[cityId];
   drawHsrScene();
   drawSkylineRow(sk.far, scroll.far, GROUND + 2, { main: city.far, alt: city.far }, 'rgba(255,255,255,.32)', 'rgba(255,246,214,.55)');
@@ -4887,6 +5899,7 @@ function drawStreet() {
   // 暴雨：整条街积水
   drawFloodStreet();
   if (city.night) drawCqRoadGlow();
+  if (city.desert) drawDhRoadSand();
 }
 /* ---------- 地震：地面裂缝绘制 ---------- */
 function drawPits() {
@@ -8600,14 +9613,14 @@ function drawMenu() {
   // 天气覆盖层（雨、雾、闪电、风与落叶），位于菜单 UI 之下
   drawWeatherOverlay();
 
-  spaced('THREE CITIES · RUSH HOUR', W / 2, 28, 10.5, 'rgba(255,255,255,.9)', 2.2, 800);
+  spaced('FIVE CITIES · RUSH HOUR', W / 2, 28, 10.5, 'rgba(255,255,255,.9)', 2.2, 800);
   text('上班快跑', W / 2, 86, 72, '#143c47', 'center', 900, '#143c47', 10.5);
   text('上班快跑', W / 2, 86, 72, '#ffe16a', 'center', 900);
   text('踩着滑板去上班 · 攒金币换座驾逐档加速', W / 2, 138, 13.5, '#fffdf2', 'center', 800, 'rgba(10,40,50,.55)', 3.5);
 
   // 城市
   text('选择城市', W / 2, 164, 11, 'rgba(255,255,255,.9)', 'center', 800, 'rgba(10,40,50,.5)', 3);
-  const cityW = 92, gap = 8, total = cityW * CITY_IDS.length + gap * (CITY_IDS.length - 1), x0 = (W - total) / 2;
+  const cityW = 76, gap = 7, total = cityW * CITY_IDS.length + gap * (CITY_IDS.length - 1), x0 = (W - total) / 2;
   for (let i = 0; i < CITY_IDS.length; i++) {
     const id = CITY_IDS[i], x = x0 + i * (cityW + gap), y = 175, w = cityW, h = 34;
     const sel = id === cityId;
@@ -9137,7 +10150,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (state === 'menu') {
     const lay = menuLayout();
-    const cityW = 92, gap = 8, total = cityW * CITY_IDS.length + gap * (CITY_IDS.length - 1), x0 = (W - total) / 2;
+    const cityW = 76, gap = 7, total = cityW * CITY_IDS.length + gap * (CITY_IDS.length - 1), x0 = (W - total) / 2;
     for (let i = 0; i < CITY_IDS.length; i++) {
       if (inRect(p.x, p.y, x0 + i * (cityW + gap), 175, cityW, 34)) { selectCity(CITY_IDS[i]); return; }
     }
